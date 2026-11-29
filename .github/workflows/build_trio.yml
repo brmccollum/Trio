@@ -336,7 +336,9 @@ jobs:
           DSYM=$(ls artifacts/*.dSYM.zip *.dSYM.zip 2>/dev/null | head -1)
           IPA=$(ls artifacts/*.ipa Trio.ipa 2>/dev/null | head -1)
           if [ -z "$DSYM" ] || [ -z "$IPA" ]; then echo "crash symbols kept: no (nothing to keep)"; exit 0; fi
-          BUILD=$(unzip -p "$IPA" 'Payload/*.app/Info.plist' | plutil -extract CFBundleVersion raw -o - - 2>/dev/null || echo unknown)
+          unzip -q -o "$IPA" 'Payload/*.app/Info.plist' -d symcheck 2>/dev/null || true
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" symcheck/Payload/*.app/Info.plist 2>/dev/null || echo unknown)
+          rm -rf symcheck
           TAG="symbols-build-$BUILD"
           cp "$DSYM" "Trio-$BUILD-${GITHUB_SHA:0:9}.dSYM.zip"
           if gh release create "$TAG" "Trio-$BUILD-${GITHUB_SHA:0:9}.dSYM.zip" -R "$SYMBOL_REPO" --title "$TAG" --notes "Crash symbols, commit $GITHUB_SHA" >/dev/null 2>&1 \
