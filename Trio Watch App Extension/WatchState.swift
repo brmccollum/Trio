@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import WatchConnectivity
+import WidgetKit
 
 /// WatchState manages the communication between the Watch app and the iPhone app using WatchConnectivity.
 /// It handles glucose data synchronization and sending treatment requests (bolus, carbs) to the phone.
@@ -68,6 +69,9 @@ import WatchConnectivity
     /// Off-world chart only: the low and high thresholds in the user's units, for two hairlines. Display only.
     var chartLowGlucose: Double?
     var chartHighGlucose: Double?
+
+    /// The user's glucose unit as the phone names it ("mg/dL" / "mmol/L"). Only labels the complication.
+    @ObservationIgnored var glucoseUnits: String?
 
     /// The Baysyl brief for the Baysyl page, sent by the phone. Display only. `nil` shows "No brief yet".
     var baysylBrief: WatchBaysylBrief?
@@ -251,6 +255,11 @@ import WatchConnectivity
     }
 
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        // The phone's small complication refresh (display only): not a watch state, handled on its own.
+        if let data = userInfo[WatchComplicationStore.transferKey] as? Data {
+            WatchComplicationPublisher.publish(WatchComplicationStore.decode(data))
+            return
+        }
         handleIncomingWatchStatePayload(userInfo)
     }
 
@@ -668,5 +677,43 @@ import WatchConnectivity
             let brief = WatchBaysylBrief(dictionary: briefData)
             if brief != baysylBrief { baysylBrief = brief }
         }
+
+        // Watch-face complication (display only). The phone sends the flag with every state: true while its
+        // "Watch extras" add-on is on, false with the switch off or in safe mode (the complication then goes
+        // back to the plain icon). Without the flag (an older phone build) nothing is written.
+        if let units = message[WatchMessageKeys.units] as? String { glucoseUnits = units }
+        if let feedEnabled = message[WatchComplicationStore.feedEnabledKey] as? Bool {
+            if feedEnabled {
+                WatchComplicationPublisher.publish(WatchComplicationSnapshot.make(
+                    glucose: currentGlucose,
+                    trend: trend,
+                    delta: delta,
+                    units: glucoseUnits,
+                    readingDate: glucoseValues.last?.date,
+                    offworld: offworldTheme
+                ))
+            } else {
+                WatchComplicationPublisher.clear()
+            }
+        }
+    }
+}
+
+/// Hands the newest reading to the watch-face complication: one write to the watch's app-group defaults and
+/// one WidgetKit reload per NEW reading (`WatchComplicationStore.shouldPublish`), nothing otherwise.
+/// Display only. Safe from any thread: UserDefaults and WidgetCenter are both thread-safe.
+enum WatchComplicationPublisher {
+    static func publish(_ snapshot: WatchComplicationSnapshot?) {
+        guard let snapshot, let defaults = WatchComplicationStore.sharedDefaults() else { return }
+        if WatchComplicationStore.publish(snapshot, to: defaults) { reload() }
+    }
+
+    static func clear() {
+        guard let defaults = WatchComplicationStore.sharedDefaults() else { return }
+        if WatchComplicationStore.clear(defaults) { reload() }
+    }
+
+    private static func reload() {
+        WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationStore.widgetKind)
     }
 }

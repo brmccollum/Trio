@@ -10,7 +10,16 @@ import UserNotifications
 
     var body: some Scene {
         WindowGroup {
-            TrioMainWatchView()
+            #if DEBUG && targetEnvironment(simulator)
+                // Screenshot aid, simulator debug builds only: `-BaysylShowComplication 1`.
+                if ComplicationGalleryDebugView.isRequested {
+                    ComplicationGalleryDebugView()
+                } else {
+                    TrioMainWatchView()
+                }
+            #else
+                TrioMainWatchView()
+            #endif
         }
         .onChange(of: scenePhase) { _, newScenePhase in
             if newScenePhase == .background {

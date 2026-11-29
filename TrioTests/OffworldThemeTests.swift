@@ -362,3 +362,88 @@ import Testing
         #expect(Set(colours.map { "\($0)" }).count == 4)
     }
 }
+
+/// The Home glucose number's glitch is decoration; these pin down when it may play and what one frame is.
+@Suite("Off-world glitch policy tests") struct OffworldGlitchPolicyTests {
+    private func active(
+        theme: Bool = true,
+        reduceMotion: Bool = false,
+        lowPower: Bool = false,
+        sceneActive: Bool = true,
+        modal: Bool = false,
+        homeVisible: Bool = true
+    ) -> Bool {
+        OffworldGlitchPolicy.isActive(
+            themeOn: theme,
+            reduceMotion: reduceMotion,
+            lowPowerMode: lowPower,
+            sceneActive: sceneActive,
+            modalPresented: modal,
+            homeVisible: homeVisible
+        )
+    }
+
+    @Test("Plays only with the theme on, the scene active, no sheet, Home showing, and no motion or power limit") func gate() {
+        #expect(active())
+        #expect(!active(theme: false))
+        #expect(!active(reduceMotion: true))
+        #expect(!active(lowPower: true))
+        #expect(!active(sceneActive: false))
+        #expect(!active(modal: true))
+        #expect(!active(homeVisible: false))
+    }
+
+    @Test("The gate is the Home decoration rule, for every combination") func sameAsRain() {
+        for bits in 0 ..< 64 {
+            let flags = (0 ..< 6).map { bits & (1 << $0) != 0 }
+            #expect(
+                OffworldGlitchPolicy.isActive(
+                    themeOn: flags[0], reduceMotion: flags[1], lowPowerMode: flags[2],
+                    sceneActive: flags[3], modalPresented: flags[4], homeVisible: flags[5]
+                ) == OffworldRainPolicy.isActive(
+                    themeOn: flags[0], reduceMotion: flags[1], lowPowerMode: flags[2],
+                    sceneActive: flags[3], modalPresented: flags[4], homeVisible: flags[5]
+                )
+            )
+        }
+    }
+
+    @Test("Replays rest 9 to 22 seconds") func replayDelay() {
+        #expect(OffworldGlitchPolicy.replayRange == 9 ... 22)
+        #expect(OffworldGlitchPolicy.replayDelay(unit: 0) == 9)
+        #expect(OffworldGlitchPolicy.replayDelay(unit: 1) == 22)
+        #expect(OffworldGlitchPolicy.replayDelay(unit: 0.5) == 15.5)
+        #expect(OffworldGlitchPolicy.replayDelay(unit: -3) == 9)
+        #expect(OffworldGlitchPolicy.replayDelay(unit: 7) == 22)
+    }
+
+    @Test("Short and cheap: half a second, at most 30 frames a second") func budget() {
+        #expect(OffworldGlitchPolicy.duration <= 0.6)
+        #expect(OffworldGlitchPolicy.framesPerSecond <= 30)
+        // Well under 10% of the time on screen even at the shortest rest.
+        #expect(OffworldGlitchPolicy.duration / OffworldGlitchPolicy.replayRange.lowerBound < 0.1)
+    }
+
+    @Test("Frames: none outside the glitch, bounded and repeatable inside, fading to nothing") func frames() throws {
+        #expect(OffworldGlitchPolicy.frame(elapsed: -0.01) == nil)
+        #expect(OffworldGlitchPolicy.frame(elapsed: OffworldGlitchPolicy.duration) == nil)
+        #expect(OffworldGlitchPolicy.frame(elapsed: 5) == nil)
+        #expect(OffworldGlitchPolicy.frame(elapsed: 0.1, duration: 0) == nil)
+
+        var elapsed = 0.0
+        while elapsed < OffworldGlitchPolicy.duration {
+            let frame = try #require(OffworldGlitchPolicy.frame(elapsed: elapsed))
+            #expect(frame == OffworldGlitchPolicy.frame(elapsed: elapsed))
+            #expect(frame.split >= 1 && frame.split <= 6)
+            #expect(abs(frame.upper) <= 8 && abs(frame.lower) <= 8)
+            #expect(frame.cut >= 0.3 && frame.cut <= 0.7)
+            #expect(frame.opacity == 1 || frame.opacity == 0.35)
+            elapsed += 0.01
+        }
+        // The last frame has almost settled.
+        let last = try #require(OffworldGlitchPolicy.frame(elapsed: OffworldGlitchPolicy.duration - 0.001))
+        #expect(last.split < 1.1)
+        #expect(abs(last.upper) < 0.1 && abs(last.lower) < 0.1)
+        #expect(last.opacity == 1)
+    }
+}

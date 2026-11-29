@@ -354,8 +354,10 @@ extension Treatments {
                             }.listRowBackground(Color.chart)
 
                             // One-tap meal presets; follows the same setting as the "Presets +" toolbar button.
-                            if state.displayPresets {
-                                MealPresetQuickButtons(state: state)
+                            // The Coffee button (an inert Note, see BaysylCoffee) sits in the same row and has its
+                            // own switch, so the row is also shown for it alone.
+                            if state.displayPresets || BaysylAddOns.coffeeButton {
+                                MealPresetQuickButtons(state: state, showPresets: state.displayPresets)
                             }
 
                             Section {

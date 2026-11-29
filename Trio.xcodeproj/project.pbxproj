@@ -414,6 +414,13 @@
 		6B1A8D242B14D91700E76752 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6B1A8D232B14D91700E76752 /* Assets.xcassets */; };
 		6B1A8D282B14D91700E76752 /* LiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6B1A8D172B14D91600E76752 /* LiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6B1A8D2E2B156EEF00E76752 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B1A8D2D2B156EEF00E76752 /* LiveActivityManager.swift */; };
+		B0D1AB7EC0A1000000000002 /* WatchComplicationSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EC0A1000000000001 /* WatchComplicationSnapshot.swift */; };
+		B0D1AB7EC0A1000000000003 /* WatchComplicationSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EC0A1000000000001 /* WatchComplicationSnapshot.swift */; };
+		B0D1AB7EC0A1000000000004 /* WatchComplicationSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EC0A1000000000001 /* WatchComplicationSnapshot.swift */; };
+		B0D1AB7EC0A1000000000006 /* WatchComplicationSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EC0A1000000000005 /* WatchComplicationSnapshotTests.swift */; };
+		B0D1AB7EC0A100000000000B /* TrioWatchComplicationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EC0A100000000000A /* TrioWatchComplicationViews.swift */; };
+		B0D1AB7EC0A100000000000C /* TrioWatchComplicationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EC0A100000000000A /* TrioWatchComplicationViews.swift */; };
+		B0D1AB7EC0A100000000000E /* ComplicationGalleryDebugView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EC0A100000000000D /* ComplicationGalleryDebugView.swift */; };
 		B0D1AB7EDA7A000000000002 /* TrioWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EDA7A000000000001 /* TrioWidgetSnapshot.swift */; };
 		B0D1AB7EDA7A000000000003 /* TrioWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EDA7A000000000001 /* TrioWidgetSnapshot.swift */; };
 		B0D1AB7EDA7A000000000005 /* TrioWidgetSnapshotPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7EDA7A000000000004 /* TrioWidgetSnapshotPublisher.swift */; };
@@ -1016,6 +1023,7 @@
 		B0D1AB7E00000000000000B6 /* HealthShareSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000000B5 /* HealthShareSettingsSection.swift */; };
 		B0D1AB7E00000000000000D2 /* BaysylLaunchGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000000D1 /* BaysylLaunchGuard.swift */; };
 		B0D1AB7E00000000000000D4 /* BaysylLaunchReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000000D3 /* BaysylLaunchReport.swift */; };
+		B0D1AB7E00000000000016C2 /* BaysylCoffee.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000016C1 /* BaysylCoffee.swift */; };
 		B0D1AB7E00000000000000D6 /* BaysylDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000000D5 /* BaysylDiagnostics.swift */; };
 		B0D1AB7E00000000000000D8 /* BaysylAddOnsSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000000D7 /* BaysylAddOnsSettingsSection.swift */; };
 		B0D1AB7E00000000000013EB /* BaysylSpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000013EA /* BaysylSpeechService.swift */; };
@@ -1027,6 +1035,7 @@
 		B0D1AB7E00000000000013F5 /* BaysylDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000013F4 /* BaysylDebug.swift */; };
 		B0D1AB7E00000000000000DA /* BaysylLaunchGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000000D9 /* BaysylLaunchGuardTests.swift */; };
 		B0D1AB7E00000000000013F3 /* BaysylAddOnStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000013F2 /* BaysylAddOnStateTests.swift */; };
+		B0D1AB7E00000000000016C4 /* BaysylCoffeeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000016C3 /* BaysylCoffeeTests.swift */; };
 		B0D1AB7E00000000000013F1 /* BaysylSpeechTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000013F0 /* BaysylSpeechTests.swift */; };
 		B0D1AB7E00000000000013F7 /* HealthShareStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000013F6 /* HealthShareStatusTests.swift */; };
 		B0D1AB7E00000000000013EF /* BaysylBriefTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000013EE /* BaysylBriefTests.swift */; };
@@ -1549,6 +1558,13 @@
 		6B1A8D232B14D91700E76752 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6B1A8D252B14D91700E76752 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		6B1A8D2D2B156EEF00E76752 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
+		B0D1AB7EC0A1000000000001 /* WatchComplicationSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchComplicationSnapshot.swift; sourceTree = "<group>"; };
+		B0D1AB7EC0A1000000000005 /* WatchComplicationSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchComplicationSnapshotTests.swift; sourceTree = "<group>"; };
+		B0D1AB7EC0A1000000000007 /* TrioWatchComplication.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TrioWatchComplication.entitlements; sourceTree = "<group>"; };
+		B0D1AB7EC0A1000000000008 /* TrioWatchApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TrioWatchApp.entitlements; sourceTree = "<group>"; };
+		B0D1AB7EC0A1000000000009 /* WatchApp-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "WatchApp-Info.plist"; sourceTree = "<group>"; };
+		B0D1AB7EC0A100000000000A /* TrioWatchComplicationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrioWatchComplicationViews.swift; sourceTree = "<group>"; };
+		B0D1AB7EC0A100000000000D /* ComplicationGalleryDebugView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComplicationGalleryDebugView.swift; sourceTree = "<group>"; };
 		B0D1AB7EDA7A000000000001 /* TrioWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrioWidgetSnapshot.swift; sourceTree = "<group>"; };
 		B0D1AB7EDA7A000000000004 /* TrioWidgetSnapshotPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrioWidgetSnapshotPublisher.swift; sourceTree = "<group>"; };
 		B0D1AB7EDA7A000000000006 /* LiveActivity.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LiveActivity.entitlements; sourceTree = "<group>"; };
@@ -1828,6 +1844,7 @@
 		B0D1AB7E00000000000000B5 /* HealthShareSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthShareSettingsSection.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000000D1 /* BaysylLaunchGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylLaunchGuard.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000000D3 /* BaysylLaunchReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylLaunchReport.swift; sourceTree = "<group>"; };
+		B0D1AB7E00000000000016C1 /* BaysylCoffee.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylCoffee.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000000D5 /* BaysylDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylDiagnostics.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000000D7 /* BaysylAddOnsSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylAddOnsSettingsSection.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000013EA /* BaysylSpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylSpeechService.swift; sourceTree = "<group>"; };
@@ -1839,6 +1856,7 @@
 		B0D1AB7E00000000000013F4 /* BaysylDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylDebug.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000000D9 /* BaysylLaunchGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylLaunchGuardTests.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000013F2 /* BaysylAddOnStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylAddOnStateTests.swift; sourceTree = "<group>"; };
+		B0D1AB7E00000000000016C3 /* BaysylCoffeeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylCoffeeTests.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000013F0 /* BaysylSpeechTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylSpeechTests.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000013F6 /* HealthShareStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthShareStatusTests.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000013EE /* BaysylBriefTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylBriefTests.swift; sourceTree = "<group>"; };
@@ -2491,6 +2509,7 @@
 				B0D1AB7E00000000000000B5 /* HealthShareSettingsSection.swift */,
 				B0D1AB7E00000000000000D1 /* BaysylLaunchGuard.swift */,
 				B0D1AB7E00000000000000D3 /* BaysylLaunchReport.swift */,
+				B0D1AB7E00000000000016C1 /* BaysylCoffee.swift */,
 				B0D1AB7E00000000000000D5 /* BaysylDiagnostics.swift */,
 				B0D1AB7E00000000000000D7 /* BaysylAddOnsSettingsSection.swift */,
 				B0D1AB7E00000000000013EA /* BaysylSpeechService.swift */,
@@ -3134,6 +3153,7 @@
 				3811DE8E25C9D80400A708ED /* User.swift */,
 				DD3078672D42F5CE00DE0490 /* WatchGlucoseObject.swift */,
 				BD432CA02D2F4E3300D1EB79 /* WatchMessageKeys.swift */,
+				B0D1AB7EC0A1000000000001 /* WatchComplicationSnapshot.swift */,
 				BDA25EFC2D261BF200035F34 /* WatchState.swift */,
 				DDFF204F2DB2C11900AB8A96 /* WatchStateSnapshot.swift */,
 			);
@@ -3381,6 +3401,7 @@
 				B0D1AB7E00000000000000B7 /* HealthShareTests.swift */,
 				B0D1AB7E00000000000000D9 /* BaysylLaunchGuardTests.swift */,
 				B0D1AB7E00000000000013F2 /* BaysylAddOnStateTests.swift */,
+				B0D1AB7E00000000000016C3 /* BaysylCoffeeTests.swift */,
 				B0D1AB7E00000000000013F0 /* BaysylSpeechTests.swift */,
 				B0D1AB7E00000000000013F6 /* HealthShareStatusTests.swift */,
 				B0D1AB7E00000000000013EE /* BaysylBriefTests.swift */,
@@ -3389,6 +3410,7 @@
 				B0D1AB7E0000000000000009 /* OffworldThemeTests.swift */,
 				B0D1AB7E00000000000000C3 /* WatchGlucoseStatsTests.swift */,
 				B0D1AB7EDA7A000000000007 /* TrioWidgetSnapshotTests.swift */,
+				B0D1AB7EC0A1000000000005 /* WatchComplicationSnapshotTests.swift */,
 				B0D1AB7E15A0000000000007 /* TrioLiveChartTests.swift */,
 				6EFF860E684B4C9488D438DD /* NightscoutImportRoundTripTests.swift */,
 				BD8FC0702D661B0000B95AED /* TidepoolTherapySettingsTests.swift */,
@@ -4087,6 +4109,7 @@
 				BDA25F1F2D26D5FB00035F34 /* CarbsInputView.swift */,
 				BDA25F1D2D26D5D800035F34 /* GlucoseChartView.swift */,
 				B0D1AB7E00000000000000C1 /* TodayStatsView.swift */,
+				B0D1AB7EC0A100000000000D /* ComplicationGalleryDebugView.swift */,
 				B0D1AB7E00000000000013EC /* BaysylBriefWatchView.swift */,
 				DD246F052D2836AA0027DDE0 /* GlucoseTrendView.swift */,
 				BD54A9582D27FB6A00F9C1EE /* OverridePresetsView.swift */,
@@ -4130,6 +4153,8 @@
 		BDFF7A9C2D25FA730016C40C /* Trio Watch App Extension */ = {
 			isa = PBXGroup;
 			children = (
+				B0D1AB7EC0A1000000000008 /* TrioWatchApp.entitlements */,
+				B0D1AB7EC0A1000000000009 /* WatchApp-Info.plist */,
 				DDFF204D2DB2C00B00AB8A96 /* WatchStateSnapshot.swift */,
 				DDFF20492DB29EF500AB8A96 /* WatchLogger.swift */,
 				BDA25EE52D260D5800035F34 /* WatchState.swift */,
@@ -4353,6 +4378,8 @@
 				DD09D6412D2B553A000D82C9 /* Assets.xcassets */,
 				DD09D6422D2B553A000D82C9 /* Info.plist */,
 				DD09D6432D2B553A000D82C9 /* TrioWatchComplication.swift */,
+				B0D1AB7EC0A100000000000A /* TrioWatchComplicationViews.swift */,
+				B0D1AB7EC0A1000000000007 /* TrioWatchComplication.entitlements */,
 			);
 			path = "Trio Watch Complication";
 			sourceTree = "<group>";
@@ -5549,6 +5576,7 @@
 				B0D1AB7E00000000000000B6 /* HealthShareSettingsSection.swift in Sources */,
 				B0D1AB7E00000000000000D2 /* BaysylLaunchGuard.swift in Sources */,
 				B0D1AB7E00000000000000D4 /* BaysylLaunchReport.swift in Sources */,
+				B0D1AB7E00000000000016C2 /* BaysylCoffee.swift in Sources */,
 				B0D1AB7E00000000000000D6 /* BaysylDiagnostics.swift in Sources */,
 				B0D1AB7E00000000000000D8 /* BaysylAddOnsSettingsSection.swift in Sources */,
 				B0D1AB7E00000000000013EB /* BaysylSpeechService.swift in Sources */,
@@ -6062,6 +6090,7 @@
 				0D9A5E34A899219C5C4CDFAF /* HistoryStateModel.swift in Sources */,
 				6BCF84DD2B16843A003AD46E /* LiveActitiyAttributes.swift in Sources */,
 				B0D1AB7EDA7A000000000002 /* TrioWidgetSnapshot.swift in Sources */,
+				B0D1AB7EC0A1000000000002 /* WatchComplicationSnapshot.swift in Sources */,
 				B0D1AB7EDA7A000000000005 /* TrioWidgetSnapshotPublisher.swift in Sources */,
 				B0D1AB7E15A0000000000002 /* TrioLiveChartModel.swift in Sources */,
 				B0D1AB7E15A0000000000005 /* OffworldLiveViews.swift in Sources */,
@@ -6197,6 +6226,7 @@
 				B0D1AB7E00000000000000B8 /* HealthShareTests.swift in Sources */,
 				B0D1AB7E00000000000000DA /* BaysylLaunchGuardTests.swift in Sources */,
 				B0D1AB7E00000000000013F3 /* BaysylAddOnStateTests.swift in Sources */,
+				B0D1AB7E00000000000016C4 /* BaysylCoffeeTests.swift in Sources */,
 				B0D1AB7E00000000000013F1 /* BaysylSpeechTests.swift in Sources */,
 				B0D1AB7E00000000000013F7 /* HealthShareStatusTests.swift in Sources */,
 				B0D1AB7E00000000000013EF /* BaysylBriefTests.swift in Sources */,
@@ -6205,6 +6235,7 @@
 				B0D1AB7E000000000000000A /* OffworldThemeTests.swift in Sources */,
 				B0D1AB7E00000000000000C4 /* WatchGlucoseStatsTests.swift in Sources */,
 				B0D1AB7EDA7A000000000008 /* TrioWidgetSnapshotTests.swift in Sources */,
+				B0D1AB7EC0A1000000000006 /* WatchComplicationSnapshotTests.swift in Sources */,
 				B0D1AB7E15A0000000000008 /* TrioLiveChartTests.swift in Sources */,
 				782BE9AEFDD94938A6F3EFE9 /* NightscoutImportRoundTripTests.swift in Sources */,
 				DDDD0FFB2F4E22C000F9C645 /* GlucoseSmoothingTests.swift in Sources */,
@@ -6303,6 +6334,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				DD09D6462D2B553A000D82C9 /* TrioWatchComplication.swift in Sources */,
+				B0D1AB7EC0A100000000000B /* TrioWatchComplicationViews.swift in Sources */,
+				B0D1AB7EC0A1000000000004 /* WatchComplicationSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6322,6 +6355,8 @@
 				BD54A9592D27FB7800F9C1EE /* OverridePresetsView.swift in Sources */,
 				BDA25F1E2D26D5DD00035F34 /* GlucoseChartView.swift in Sources */,
 				B0D1AB7E00000000000000C2 /* TodayStatsView.swift in Sources */,
+				B0D1AB7EC0A100000000000C /* TrioWatchComplicationViews.swift in Sources */,
+				B0D1AB7EC0A100000000000E /* ComplicationGalleryDebugView.swift in Sources */,
 				B0D1AB7E00000000000013ED /* BaysylBriefWatchView.swift in Sources */,
 				DDFF204E2DB2C00B00AB8A96 /* WatchStateSnapshot.swift in Sources */,
 				DD6F63CC2D27F615007D94CF /* TreatmentMenuView.swift in Sources */,
@@ -6334,6 +6369,7 @@
 				DD3A3CE92D29C97800AE478E /* Helper+ButtonStyles.swift in Sources */,
 				BDAE40002D372BAD009C12B1 /* WatchState+Requests.swift in Sources */,
 				BDA25EE62D260D5E00035F34 /* WatchState.swift in Sources */,
+				B0D1AB7EC0A1000000000003 /* WatchComplicationSnapshot.swift in Sources */,
 				BD04ECCE2D29952A008C5FEB /* BolusProgressOverlay.swift in Sources */,
 				DD09D5C92D29F3D0000D82C9 /* AcknowledgementPendingView.swift in Sources */,
 				DDFF204A2DB29EF500AB8A96 /* WatchLogger.swift in Sources */,
@@ -6718,6 +6754,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CODE_SIGN_ENTITLEMENTS = "Trio Watch Complication/TrioWatchComplication.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -6755,6 +6792,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CODE_SIGN_ENTITLEMENTS = "Trio Watch Complication/TrioWatchComplication.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -6791,6 +6829,7 @@
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CODE_SIGN_ENTITLEMENTS = "Trio Watch App Extension/TrioWatchApp.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -6800,6 +6839,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Trio Watch App Extension/WatchApp-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(APP_DISPLAY_NAME)";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(BUNDLE_IDENTIFIER)";
@@ -6828,6 +6868,7 @@
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CODE_SIGN_ENTITLEMENTS = "Trio Watch App Extension/TrioWatchApp.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -6837,6 +6878,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Trio Watch App Extension/WatchApp-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(APP_DISPLAY_NAME)";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(BUNDLE_IDENTIFIER)";

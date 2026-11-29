@@ -256,6 +256,9 @@ struct CurrentGlucoseView: View {
                     .offworldDisplayNumber(size: 36)
                     .font(.system(size: 40, weight: .bold, design: .rounded))
                     .foregroundStyle(themedGlucoseColor(for: glucoseValue))
+                    // Off-world only, decoration: a brief glitch on a new reading and every so often.
+                    // Before the glow, so the ghosts take the shape of the digits alone.
+                    .offworldGlitch(trigger: glucoseValue)
                     .offworldGlow(glowColor(for: glucoseValue))
             } else {
                 Text("– –")

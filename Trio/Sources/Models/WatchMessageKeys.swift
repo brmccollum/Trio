@@ -91,4 +91,8 @@ enum WatchMessageKeys {
     // chart can draw the same two hairlines as the phone. Sent only while the theme is on.
     static let chartLowGlucose = "chartLowGlucose"
     static let chartHighGlucose = "chartHighGlucose"
+
+    // Watch-face complication (display only). The two keys themselves live in `WatchComplicationStore`
+    // (`feedEnabledKey` inside a watch state, `transferKey` for the small background refresh), because the
+    // complication extension shares that file and not this one.
 }

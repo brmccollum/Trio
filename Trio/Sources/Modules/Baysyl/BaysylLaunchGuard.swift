@@ -511,6 +511,9 @@ enum BaysylAddOns {
     /// Not an add-on of its own: how spoken alerts treat the ring/silent switch. On by default.
     static let respectSilentModeKey = "bryan.addons.spokenAlerts.respectSilentMode"
 
+    /// The "Coffee" button with the meal preset buttons (a tap queues an inert Note). On by default.
+    static let coffeeButtonKey = "bryan.addons.coffeeButton"
+
     /// The stored switch (a missing value means `defaultOn`), and never on while in safe mode.
     static func isOn(key: String, defaults: UserDefaults, safeMode: Bool, defaultOn: Bool = true) -> Bool {
         guard !safeMode else { return false }
@@ -539,6 +542,11 @@ enum BaysylAddOns {
 
     static var respectSilentMode: Bool {
         (UserDefaults.standard.object(forKey: respectSilentModeKey) as? Bool) ?? true
+    }
+
+    /// The Coffee button is shown. On by default, off in safe mode.
+    static var coffeeButton: Bool {
+        isOn(key: coffeeButtonKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
     }
 
     /// Home-screen and lock-screen widget snapshot publishing.

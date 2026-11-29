@@ -144,6 +144,29 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     }
 }
 
+extension WatchState {
+    /// What the watch-face complication shows for this state: the newest reading, as formatted for the watch.
+    /// Nil without a reading. Display only.
+    var complicationSnapshot: WatchComplicationSnapshot? {
+        WatchComplicationSnapshot.make(
+            glucose: currentGlucose,
+            trend: trend,
+            delta: delta,
+            units: units.rawValue,
+            readingDate: glucoseValues.map(\.date).max(),
+            offworld: offworldTheme
+        )
+    }
+}
+
+/// The phone-side throttle of the background complication refresh: one transfer per new reading.
+enum WatchComplicationTransferThrottle {
+    static func allows(readingDate: Date, lastSent: Date?) -> Bool {
+        guard let lastSent else { return true }
+        return readingDate > lastSent
+    }
+}
+
 /// Today's glucose summary shown on the watch stats page. Display only, pure: no storage, no clock
 /// of its own. Thresholds are fixed at 70 to 180 mg/dL; strings follow the user's units.
 struct WatchGlucoseStats: Equatable {

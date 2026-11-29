@@ -7,6 +7,7 @@ import WidgetKit
 //
 //   -BaysylSampleBrief 1          show a made-up brief instead of the stored one
 //   -BaysylShowScreen recs        open "Baysyl recommends" over the app
+//   -BaysylShowScreen coffee      open the Treatments screen (the Coffee button sits in its preset row)
 //   -BaysylShowScreen addons      open the add-on settings sections over the app
 //   -BaysylShowScreen speech      the same, scrolled to the end
 //   -BaysylShowScreen systems     the sample brief's sections, scrolled to the Systems card
@@ -372,6 +373,9 @@ import WidgetKit
                             BaysylWidgetPreview()
                         case "recs":
                             BaysylRecsView()
+                        case "coffee":
+                            // The real Treatments screen, for the Coffee button in the preset row.
+                            Treatments.RootView(resolver: TrioApp.resolver)
                         case "systems":
                             // The sample brief alone, scrolled to its last section (the Systems card).
                             ScrollViewReader { proxy in

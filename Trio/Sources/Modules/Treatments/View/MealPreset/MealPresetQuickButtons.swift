@@ -7,6 +7,15 @@ import SwiftUI
 /// are no presets.
 struct MealPresetQuickButtons: View {
     @Bindable var state: Treatments.StateModel
+    /// False when Trio's "Display Presets" setting is off: the row then holds the Coffee button alone.
+    var showPresets: Bool = true
+
+    // The Coffee button: not a preset and not food. A tap queues an inert Note and touches none of the fields.
+    @AppStorage(BaysylAddOns.coffeeButtonKey) private var coffeeSwitch = true
+    @State private var coffeeMessage: String?
+
+    private var showCoffee: Bool { coffeeSwitch && !BaysylLaunchGuard.shared.isSafeMode }
+    private var showsPresets: Bool { showPresets && !presets.isEmpty }
 
     // Same fetch and order as the "Saved Food" picker in MealPresetView.
     @FetchRequest(
@@ -20,18 +29,38 @@ struct MealPresetQuickButtons: View {
     }
 
     var body: some View {
-        if !presets.isEmpty {
+        if showsPresets || showCoffee {
             Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(presets, id: \.objectID) { preset in
-                            button(for: preset)
+                VStack(alignment: .leading, spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 8) {
+                            if showCoffee {
+                                BaysylCoffeeButton(message: $coffeeMessage)
+                            }
+                            if showsPresets {
+                                ForEach(presets, id: \.objectID) { preset in
+                                    button(for: preset)
+                                }
+                            }
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
+                    if let coffeeMessage {
+                        Text(verbatim: coffeeMessage)
+                            .font(.caption)
+                            .foregroundStyle(Color.secondary)
+                            .padding(.horizontal, 12)
+                            .accessibilityAddTraits(.updatesFrequently)
+                    }
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                // The confirmation line clears itself; a new tap restarts the wait.
+                .task(id: coffeeMessage) {
+                    guard coffeeMessage != nil else { return }
+                    try? await Task.sleep(nanoseconds: UInt64(BaysylCoffee.messageDuration * 1_000_000_000))
+                    if !Task.isCancelled { coffeeMessage = nil }
+                }
             }
             .listRowBackground(Color.chart)
         }

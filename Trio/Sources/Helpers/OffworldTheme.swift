@@ -526,7 +526,7 @@ struct OffworldMotionInputs: Equatable {
     var homeVisible: Bool
 }
 
-/// Debug aid: `-OffworldDisableMotion rain,sweep,scan,pulse,sheen` removes those layers. Empty in release.
+/// Debug aid: `-OffworldDisableMotion rain,sweep,scan,pulse,sheen,glitch` removes those layers. Empty in release.
 enum OffworldMotionDebug {
     static let disabledKinds: Set<String> = {
         #if DEBUG
@@ -731,6 +731,200 @@ extension View {
     /// Small uppercase mono lettering for non-dosing tags, only when the theme is on.
     func offworldChipText() -> some View {
         modifier(OffworldChip())
+    }
+}
+
+// MARK: - Home: glitch on the glucose number
+
+/// The brief "glitch" of the Home glucose number: for half a second the digits are drawn with a pink and a
+/// cyan ghost pulled apart, two slices pushed sideways and a flicker, then they settle. Decoration only: the
+/// number, its colour and its accessibility label are untouched. The rules are pure so they can be tested.
+enum OffworldGlitchPolicy {
+    /// Length of one glitch, and its frame rate while it runs.
+    static let duration: TimeInterval = 0.5
+    static let framesPerSecond: Double = 20
+    /// Seconds of rest between two replays (the watch uses the same range).
+    static let replayRange: ClosedRange<TimeInterval> = 9 ... 22
+
+    /// When the glitch may play at all: the same rule as every other moving decoration on Home
+    /// (theme on, scene active, no sheet over Home, Home tab showing, Reduce Motion off, Low Power Mode off).
+    static func isActive(
+        themeOn: Bool,
+        reduceMotion: Bool,
+        lowPowerMode: Bool,
+        sceneActive: Bool,
+        modalPresented: Bool,
+        homeVisible: Bool
+    ) -> Bool {
+        OffworldRainPolicy.isActive(
+            themeOn: themeOn,
+            reduceMotion: reduceMotion,
+            lowPowerMode: lowPowerMode,
+            sceneActive: sceneActive,
+            modalPresented: modalPresented,
+            homeVisible: homeVisible
+        )
+    }
+
+    /// The rest before the next replay for a random draw `unit` in 0...1 (clamped).
+    static func replayDelay(unit: Double) -> TimeInterval {
+        let clamped = min(max(unit, 0), 1)
+        return replayRange.lowerBound + (replayRange.upperBound - replayRange.lowerBound) * clamped
+    }
+
+    /// One drawn frame of the glitch.
+    struct Frame: Equatable {
+        /// Points each colour ghost is pulled sideways (pink left, cyan right).
+        let split: CGFloat
+        /// Sideways push of the slice above the cut and of the slice below it, in points.
+        let upper: CGFloat
+        let lower: CGFloat
+        /// Where the digits are cut, as a fraction of their height.
+        let cut: CGFloat
+        /// 1, or dimmed for a flicker frame.
+        let opacity: Double
+    }
+
+    /// The frame `elapsed` seconds into a glitch; nil before it starts and once it is over.
+    /// Deterministic. Strongest at the start, fading to nothing at the end.
+    static func frame(elapsed: TimeInterval, duration: TimeInterval = OffworldGlitchPolicy.duration) -> Frame? {
+        guard duration > 0, elapsed >= 0, elapsed < duration else { return nil }
+        let index = floor(elapsed * framesPerSecond)
+        let strength = 1 - elapsed / duration
+        return Frame(
+            split: CGFloat(1 + 5 * strength * unit(index + 0.2)),
+            upper: CGFloat((unit(index + 0.5) - 0.5) * 16 * strength),
+            lower: CGFloat((unit(index + 0.9) - 0.5) * 16 * strength),
+            cut: CGFloat(0.3 + 0.4 * unit(index + 0.4)),
+            opacity: unit(index + 0.7) < 0.2 * strength ? 0.35 : 1.0
+        )
+    }
+
+    /// Repeatable 0..<1 value for a seed.
+    static func unit(_ seed: Double) -> Double {
+        let value = sin(seed * 12.9898 + 78.233) * 43758.5453
+        return value - value.rounded(.down)
+    }
+}
+
+/// Plays `OffworldGlitchPolicy` over its content: once when Home's decoration is allowed to move, again each
+/// time `trigger` changes (a new reading), and every 9 to 22 seconds in between. While the rule says no
+/// (scene not active, a sheet over Home, another tab, Reduce Motion, Low Power Mode) there is no task, no
+/// timeline and no extra view; the content is drawn exactly as without the modifier.
+private struct OffworldGlitch<Trigger: Equatable>: ViewModifier {
+    let trigger: Trigger
+
+    @Environment(\.offworldMotion) private var motion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var startedAt: Date?
+
+    private var allowed: Bool {
+        guard let motion else { return false }
+        return OffworldGlitchPolicy.isActive(
+            themeOn: OffworldTheme.isEnabled,
+            reduceMotion: reduceMotion,
+            lowPowerMode: lowPowerMode,
+            sceneActive: scenePhase == .active,
+            modalPresented: motion.modalPresented,
+            homeVisible: motion.homeVisible
+        ) && !OffworldMotionDebug.disabledKinds.contains("glitch")
+    }
+
+    private static var duration: TimeInterval {
+        #if DEBUG && targetEnvironment(simulator)
+            // Screenshot aid: `-BaysylGlitchHold 1` stretches the glitch so a frame can be photographed.
+            if ProcessInfo.processInfo.arguments.contains("-BaysylGlitchHold") { return 8 }
+        #endif
+        return OffworldGlitchPolicy.duration
+    }
+
+    @MainActor private func play() async {
+        guard allowed else { return }
+        let begun = Date()
+        startedAt = begun
+        try? await Task.sleep(nanoseconds: UInt64(Self.duration * 1_000_000_000))
+        if startedAt == begun { startedAt = nil }
+    }
+
+    func body(content: Content) -> some View {
+        let playing = allowed ? startedAt : nil
+        content
+            // The digits keep their place and identity; while a glitch plays they are drawn by the overlay.
+            .opacity(playing == nil ? 1 : 0)
+            .overlay {
+                if let playing {
+                    TimelineView(.animation(minimumInterval: 1.0 / OffworldGlitchPolicy.framesPerSecond)) { timeline in
+                        if let frame = OffworldGlitchPolicy.frame(
+                            elapsed: timeline.date.timeIntervalSince(playing),
+                            duration: Self.duration
+                        ) {
+                            ZStack {
+                                // The ghosts take the digits' shape, whatever colour the digits have.
+                                content.hidden().overlay { OffworldTheme.Swatch.pink.color.mask { content } }
+                                    .opacity(0.7).offset(x: -frame.split)
+                                content.hidden().overlay { OffworldTheme.Swatch.cyan.color.mask { content } }
+                                    .opacity(0.7).offset(x: frame.split)
+                                content
+                                    .mask(alignment: .top) {
+                                        GeometryReader { proxy in
+                                            Rectangle().frame(height: proxy.size.height * frame.cut)
+                                        }
+                                    }
+                                    .offset(x: frame.upper)
+                                content
+                                    .mask(alignment: .bottom) {
+                                        GeometryReader { proxy in
+                                            Rectangle()
+                                                .frame(height: proxy.size.height * (1 - frame.cut))
+                                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                        }
+                                    }
+                                    .offset(x: frame.lower)
+                            }
+                            .opacity(frame.opacity)
+                        } else {
+                            content
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            // Exists only while the rule allows motion: SwiftUI cancels it the moment `allowed` turns false.
+            .task(id: allowed) {
+                guard allowed else {
+                    startedAt = nil
+                    return
+                }
+                await play()
+                while !Task.isCancelled {
+                    let rest = OffworldGlitchPolicy.replayDelay(unit: Double.random(in: 0 ... 1))
+                    try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
+                    if Task.isCancelled { break }
+                    await play()
+                }
+            }
+            .onChange(of: trigger) { _, _ in
+                guard allowed else { return }
+                Task { await play() }
+            }
+            .onReceive(Foundation.NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+    }
+}
+
+extension View {
+    /// The Home glucose number's glitch (see `OffworldGlitchPolicy`). With the theme off the view is returned
+    /// as it is: no modifier, no state, no observer.
+    @ViewBuilder func offworldGlitch(trigger: some Equatable) -> some View {
+        if OffworldTheme.isEnabled {
+            modifier(OffworldGlitch(trigger: trigger))
+        } else {
+            self
+        }
     }
 }
 

@@ -706,11 +706,15 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         var state = state
         state.date = Date()
 
-        let message: [String: Any] = watchStateToDictionary(from: state)
+        var message: [String: Any] = watchStateToDictionary(from: state)
+        // Watch-face complication (display only): tells the watch whether it may show glucose on the face.
+        // Off with the "Watch extras" switch off or in safe mode; the complication then shows the plain icon.
+        let watchExtras = BaysylAddOns.watchExtras
+        message[WatchComplicationStore.feedEnabledKey] = watchExtras
 
         // With watch extras off (switch or safe mode), send exactly as stock Trio does: a message when
         // reachable, a user-info transfer when not, and no application context.
-        guard BaysylAddOns.watchExtras else {
+        guard watchExtras else {
             if session.isReachable {
                 session.sendMessage([WatchMessageKeys.watchState: message], replyHandler: nil) { error in
                     debug(.watchManager, "❌ Error sending watch state: \(error)")
@@ -740,6 +744,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         // in order, so the newest snapshot is always the last one handed over. A slow one leaves a
         // "slow: watch context update" breadcrumb for the launch report.
         let applicationContext: [String: Any] = [WatchMessageKeys.watchState: message]
+        // Watch-face complication (display only), watch extras only: while the watch app is not on screen the
+        // application context alone does not wake it, so the newest reading also goes out as a small
+        // complication transfer. Once per NEW reading; an undelivered older one is cancelled first, so at most
+        // one is ever queued. Handed over on the same utility queue, after the context.
+        let complicationData = session.isReachable ? nil : nextComplicationTransfer(for: state)
         Self.applicationContextQueue.async {
             BaysylLaunchGuard.shared.track("watch context update") {
                 do {
@@ -749,8 +758,35 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     debug(.watchManager, "❌ Error updating application context: \(error)")
                 }
             }
+            if let complicationData {
+                BaysylLaunchGuard.shared.track("watch complication transfer") {
+                    for transfer in session.outstandingUserInfoTransfers
+                        where transfer.userInfo[WatchComplicationStore.transferKey] != nil
+                    {
+                        transfer.cancel()
+                    }
+                    session.transferCurrentComplicationUserInfo([WatchComplicationStore.transferKey: complicationData])
+                }
+            }
         }
         WatchStateSnapshot.saveLatestDateToDisk(state.date)
+    }
+
+    /// Reading time of the last complication transfer handed to the system (main actor only).
+    private var lastComplicationReadingDate: Date?
+
+    /// The encoded complication snapshot for `state` when it carries a newer reading than the last one
+    /// transferred; nil otherwise (same reading, no reading, placeholder glucose).
+    @MainActor private func nextComplicationTransfer(for state: WatchState) -> Data? {
+        guard let snapshot = state.complicationSnapshot,
+              WatchComplicationTransferThrottle.allows(
+                  readingDate: snapshot.readingDate,
+                  lastSent: lastComplicationReadingDate
+              ),
+              let data = WatchComplicationStore.encode(snapshot)
+        else { return nil }
+        lastComplicationReadingDate = snapshot.readingDate
+        return data
     }
 
     private static let applicationContextQueue = DispatchQueue(label: "bryan.watch.applicationContext", qos: .utility)

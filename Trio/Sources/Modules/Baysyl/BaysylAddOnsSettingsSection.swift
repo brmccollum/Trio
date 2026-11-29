@@ -11,6 +11,7 @@ struct BaysylAddOnsSettingsSection: View {
     @AppStorage(BaysylAddOns.speakLowsKey) private var speakLows = true
     @AppStorage(BaysylAddOns.speakLoopStoppedKey) private var speakLoopStopped = true
     @AppStorage(BaysylAddOns.respectSilentModeKey) private var respectSilentMode = true
+    @AppStorage(BaysylAddOns.coffeeButtonKey) private var coffeeButton = true
 
     @State private var safeMode = BaysylLaunchGuard.shared.info.safeMode
     @State private var failures = BaysylLaunchGuard.shared.info.safeModeFailures
@@ -24,6 +25,11 @@ struct BaysylAddOnsSettingsSection: View {
         "Glucose widgets feeds the home-screen and lock-screen widgets. Watch extras keeps the watch up to date "
             + "while its app is closed and adds the Today and Baysyl pages. Turning one off returns that part to "
             + "stock Trio."
+
+    static let coffeeTitle = "Coffee button"
+    static let coffeeFootnote =
+        "Shows a Coffee button with the meal preset buttons. A tap sends the note \"Coffee: with cream\" to "
+            + "Nightscout. It adds no carbs and no insulin, and Trio does not use it for anything."
 
     static let briefTitle = "Baysyl brief"
     static let chooseFolderTitle = "Choose folder"
@@ -85,6 +91,15 @@ struct BaysylAddOnsSettingsSection: View {
             Text(verbatim: Self.footnote)
         }
         .onAppear { refresh() }
+
+        Section {
+            Toggle(isOn: $coffeeButton) {
+                Text(verbatim: Self.coffeeTitle)
+            }
+            .disabled(safeMode)
+        } footer: {
+            Text(verbatim: Self.coffeeFootnote)
+        }
 
         Section {
             Toggle(isOn: $brief) {

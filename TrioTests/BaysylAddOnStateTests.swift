@@ -35,7 +35,7 @@ import Testing
         #expect(state == BaysylAddOnState(
             safeMode: false, widgetFeed: true, watchExtras: true, healthShare: false, healthDays: false,
             brief: false, briefFolderChosen: false, spokenAlerts: false, speakLows: false,
-            speakLoopStopped: false, respectSilentMode: true, offworldTheme: false
+            speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true
         ))
     }
 
@@ -47,6 +47,7 @@ import Testing
         #expect(state.safeMode)
         #expect(!state.widgetFeed && !state.watchExtras && !state.healthShare && !state.healthDays)
         #expect(!state.brief && !state.spokenAlerts && !state.speakLows && !state.speakLoopStopped)
+        #expect(state.coffeeButton == false)
         // Not add-ons: reported as stored.
         #expect(state.briefFolderChosen && state.respectSilentMode && state.offworldTheme)
     }
@@ -125,7 +126,7 @@ import Testing
         let baysyl = try #require(json["baysyl"] as? [String: Any])
         let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
-            "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme"
+            "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton"
         ]
         #expect(Set(baysyl.keys) == switches.union(["briefFolderName", "briefLastRead", "briefStatus"]))
         #expect(switches.allSatisfy { baysyl[$0] is Bool })
@@ -224,7 +225,7 @@ import Testing
         #expect(
             state.reportLine ==
                 "widgets on, watch on, health off, health days off, brief off, brief folder none, speech off, "
-                + "speak lows off, speak loop off, silent mode respected, theme off"
+                + "speak lows off, speak loop off, silent mode respected, theme off, coffee on"
         )
 
         let text = BaysylLaunchReport.text(
@@ -244,5 +245,109 @@ import Testing
         let long = BaysylLaunchReport.text(priorUnfinished: 2, safeMode: true, build: "b/13", stages: many, addOns: state)
         #expect(long.count == BaysylLaunchReport.noteLimit)
         #expect(long.contains("add-ons now: \(state.reportLine); stages:"))
+    }
+
+    // MARK: Device state and temp target presets (build 16)
+
+    @Test("Low Power Mode and Reduce Motion are reported and change the fingerprint") func deviceState() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let plain = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        #expect(plain.lowPowerMode == nil && plain.reduceMotion == nil)
+
+        let off = plain.withDeviceState(lowPowerMode: false, reduceMotion: false)
+        let lowPower = plain.withDeviceState(lowPowerMode: true, reduceMotion: false)
+        let reduced = plain.withDeviceState(lowPowerMode: false, reduceMotion: true)
+        #expect(off.lowPowerMode == false && off.reduceMotion == false)
+        #expect(lowPower.lowPowerMode == true && reduced.reduceMotion == true)
+
+        let fingerprints = Set([off, lowPower, reduced].map { snapshot($0).fingerprint })
+        #expect(fingerprints.count == 3)
+        // Both survive the fingerprint form (they are settings-like, not timestamps).
+        #expect(lowPower.fingerprintForm.lowPowerMode == true)
+        #expect(reduced.fingerprintForm.reduceMotion == true)
+
+        let data = try JSONCoding.encoder.encode(snapshot(lowPower))
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let baysyl = try #require(json["baysyl"] as? [String: Any])
+        #expect(baysyl["lowPowerMode"] as? Bool == true)
+        #expect(baysyl["reduceMotion"] as? Bool == false)
+        #expect(try JSONCoding.decoder.decode(NightscoutTrioSettingsSnapshot.self, from: data).baysyl == lowPower)
+
+        // The live state always carries both.
+        #expect(BaysylAddOnState.current.lowPowerMode != nil)
+        #expect(BaysylAddOnState.current.reduceMotion != nil)
+    }
+
+    @Test("Toggling Low Power Mode re-sends the profile at most once per retry interval") func deviceStateThrottle() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let plain = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        let off = snapshot(plain.withDeviceState(lowPowerMode: false, reduceMotion: false)).fingerprint
+        let on = snapshot(plain.withDeviceState(lowPowerMode: true, reduceMotion: false)).fingerprint
+        let start = Date(timeIntervalSince1970: 1_795_000_000)
+        func upload(_ current: String, stored: String, minutesSinceAttempt: Double) -> Bool {
+            NightscoutProfileReuploadPolicy.shouldUpload(
+                now: start.addingTimeInterval(minutesSinceAttempt * 60),
+                lastSuccess: start,
+                lastAttempt: start,
+                currentFingerprint: current,
+                storedFingerprint: stored
+            )
+        }
+        // Switched on a minute after the last upload: waits. Still on after the interval: sent.
+        #expect(!upload(on, stored: off, minutesSinceAttempt: 1))
+        #expect(!upload(on, stored: off, minutesSinceAttempt: 14))
+        #expect(upload(on, stored: off, minutesSinceAttempt: 16))
+        // Switched on and back off inside the interval: nothing is sent at all.
+        #expect(!upload(off, stored: off, minutesSinceAttempt: 16))
+        #expect(NightscoutProfileReuploadPolicy.changedRetryInterval >= 3 * 60)
+    }
+
+    @Test("Temp target presets: reported as stored, zero means not set") func tempTargetPresetMapping() {
+        let own = NightscoutTempTargetPreset.make(name: "Paddle", target: 150, duration: 90, halfBasalTarget: 140)
+        #expect(own == NightscoutTempTargetPreset(name: "Paddle", target: 150, duration: 90, halfBasalTarget: 140))
+        let plain = NightscoutTempTargetPreset.make(name: nil, target: 120, duration: 0, halfBasalTarget: 0)
+        #expect(plain == NightscoutTempTargetPreset(name: "", target: 120, duration: nil, halfBasalTarget: nil))
+        let unset = NightscoutTempTargetPreset.make(name: "x", target: nil, duration: nil, halfBasalTarget: nil)
+        #expect(unset.target == nil && unset.duration == nil && unset.halfBasalTarget == nil)
+    }
+
+    @Test("Temp target presets are in the snapshot and in its fingerprint") func tempTargetPresetsInSnapshot() throws {
+        let paddle = NightscoutTempTargetPreset(name: "Paddle", target: 150, duration: 90, halfBasalTarget: 140)
+        let run = NightscoutTempTargetPreset(name: "Long run", target: 140, duration: 60, halfBasalTarget: nil)
+        func made(_ presets: [NightscoutTempTargetPreset]?) -> NightscoutTrioSettingsSnapshot {
+            var made = snapshot(nil)
+            made.tempTargetPresets = presets
+            return made
+        }
+
+        let data = try JSONCoding.encoder.encode(made([paddle, run]))
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let list = try #require(json["tempTargetPresets"] as? [[String: Any]])
+        #expect(list.count == 2)
+        #expect(list[0]["name"] as? String == "Paddle")
+        #expect((list[0]["target"] as? NSNumber)?.intValue == 150)
+        #expect((list[0]["duration"] as? NSNumber)?.intValue == 90)
+        #expect((list[0]["halfBasalTarget"] as? NSNumber)?.intValue == 140)
+        #expect(Set(list[1].keys) == ["name", "target", "duration"])
+        let decoded = try JSONCoding.decoder.decode(NightscoutTrioSettingsSnapshot.self, from: data)
+        #expect(decoded.tempTargetPresets == [paddle, run])
+
+        // Any edit, a reorder, an added or a removed preset changes the fingerprint; the same list does not.
+        let base = made([paddle, run]).fingerprint
+        #expect(made([paddle, run]).fingerprint == base)
+        #expect(made([run, paddle]).fingerprint != base)
+        #expect(made([paddle]).fingerprint != base)
+        #expect(made([]).fingerprint != base)
+        #expect(made(nil).fingerprint != made([]).fingerprint)
+        let edited = NightscoutTempTargetPreset(name: "Paddle", target: 160, duration: 90, halfBasalTarget: 140)
+        #expect(made([edited, run]).fingerprint != base)
+
+        // A snapshot written before this field existed still decodes, without it.
+        let oldData = try JSONCoding.encoder.encode(made(nil))
+        let oldJSON = try #require(JSONSerialization.jsonObject(with: oldData) as? [String: Any])
+        #expect(oldJSON["tempTargetPresets"] == nil)
+        #expect(try JSONCoding.decoder.decode(NightscoutTrioSettingsSnapshot.self, from: oldData).tempTargetPresets == nil)
     }
 }

@@ -527,7 +527,7 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
         guard isUploadEnabled, nightscoutAPI != nil else { return }
         let defaults = UserDefaults.standard
         let now = Date()
-        let fingerprint = currentSettingsSnapshot().fingerprint
+        let fingerprint = await currentSettingsSnapshot().fingerprint
         guard NightscoutProfileReuploadPolicy.shouldUpload(
             now: now,
             lastSuccess: defaults.object(forKey: Self.lastProfileUploadKey) as? Date,
@@ -544,15 +544,45 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
     }
 
     /// Custom (read-only reporting): the settings snapshot attached to the profile upload.
-    private func currentSettingsSnapshot() -> NightscoutTrioSettingsSnapshot {
+    private func currentSettingsSnapshot() async -> NightscoutTrioSettingsSnapshot {
         NightscoutTrioSettingsSnapshot(
             preferences: settingsManager.preferences,
             pumpSettings: settingsManager.pumpSettings,
             appSettings: settingsManager.settings,
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
             branchAndSha: BuildDetails.shared.branchAndSha,
-            baysyl: BaysylAddOnState.current
+            baysyl: BaysylAddOnState.current,
+            tempTargetPresets: await tempTargetPresetsForSnapshot()
         )
+    }
+
+    /// Custom (read-only reporting): the saved temp target presets, in list order. One small read-only fetch
+    /// on its own background context; nothing is created, changed or saved. Nil when the fetch fails.
+    private func tempTargetPresetsForSnapshot() async -> [NightscoutTempTargetPreset]? {
+        let context = CoreDataStack.shared.newTaskContext()
+        context.name = "tempTargetPresetsForSnapshot"
+        do {
+            let results = try await CoreDataStack.shared.fetchEntitiesAsync(
+                ofType: TempTargetStored.self,
+                onContext: context,
+                predicate: NSPredicate.allTempTargetPresets,
+                key: "orderPosition",
+                ascending: true
+            )
+            return await context.perform {
+                (results as? [TempTargetStored])?.map { stored in
+                    NightscoutTempTargetPreset.make(
+                        name: stored.name,
+                        target: stored.target?.decimalValue,
+                        duration: stored.duration?.decimalValue,
+                        halfBasalTarget: stored.halfBasalTarget?.decimalValue
+                    )
+                }
+            }
+        } catch {
+            debug(.nightscout, "Temp target presets not read for the settings snapshot: \(error)")
+            return nil
+        }
     }
 
     private static let lastProfileUploadKey = "customLastNightscoutProfileUpload"
@@ -901,7 +931,7 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
                     overridePresets: presetOverrides,
                     teamID: teamID,
                     expirationDate: expireDate,
-                    trioSettings: currentSettingsSnapshot()
+                    trioSettings: await currentSettingsSnapshot()
                 )
 
                 guard let nightscout = nightscoutAPI, isNetworkReachable else {
@@ -1636,7 +1666,8 @@ extension NightscoutTrioSettingsSnapshot {
             appSettings: appSettings,
             appVersion: appVersion,
             branchAndSha: branchAndSha,
-            baysyl: baysyl?.fingerprintForm
+            baysyl: baysyl?.fingerprintForm,
+            tempTargetPresets: tempTargetPresets
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

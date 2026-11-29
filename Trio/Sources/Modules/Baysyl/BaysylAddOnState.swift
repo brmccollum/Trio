@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// The state of every setting this private build adds outside Trio's own preferences and app settings,
 /// as it is reported in the `trioSettings` snapshot of the Nightscout profile upload (object "baysyl") and in
@@ -46,6 +47,16 @@ struct BaysylAddOnState: Codable, Equatable {
     /// Part of the settings fingerprint, so a change of status re-sends the profile; it only changes when a
     /// read starts or stops failing.
     var briefStatus: String? = nil
+    /// iOS Low Power Mode is on (device state, not a setting of this app). While it is on, the Off-world
+    /// decoration does not move (no rain, no glitch). Part of the settings fingerprint: a change re-sends the
+    /// profile, no more often than `NightscoutProfileReuploadPolicy.changedRetryInterval` allows.
+    var lowPowerMode: Bool? = nil
+    /// The iOS accessibility setting Reduce Motion is on (device state). Same effect and same reporting rule
+    /// as `lowPowerMode`.
+    var reduceMotion: Bool? = nil
+    /// "Coffee button" (on by default; off in safe mode). Optional so a snapshot written before the switch
+    /// existed still decodes; `current(defaults:safeMode:)` always fills it.
+    var coffeeButton: Bool? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
@@ -81,6 +92,14 @@ struct BaysylAddOnState: Codable, Equatable {
         return copy
     }
 
+    /// Fills the two device-state fields. Pure: the caller reads the device.
+    func withDeviceState(lowPowerMode: Bool, reduceMotion: Bool) -> BaysylAddOnState {
+        var copy = self
+        copy.lowPowerMode = lowPowerMode
+        copy.reduceMotion = reduceMotion
+        return copy
+    }
+
     /// Every UserDefaults key this state is built from, with the value a missing entry stands for.
     /// `BaysylAddOnStateTests` fails when a key declared in `BaysylAddOns` is missing here.
     static let reportedDefaults: [String: Bool] = [
@@ -93,7 +112,8 @@ struct BaysylAddOnState: Codable, Equatable {
         BaysylAddOns.speakLowsKey: true,
         BaysylAddOns.speakLoopStoppedKey: true,
         BaysylAddOns.respectSilentModeKey: true,
-        OffworldTheme.defaultsKey: false
+        OffworldTheme.defaultsKey: false,
+        BaysylAddOns.coffeeButtonKey: true
     ]
 
     /// Reported as "is there a value", not as a switch.
@@ -124,7 +144,8 @@ struct BaysylAddOnState: Codable, Equatable {
             speakLows: spoken && stored(BaysylAddOns.speakLowsKey),
             speakLoopStopped: spoken && stored(BaysylAddOns.speakLoopStoppedKey),
             respectSilentMode: stored(BaysylAddOns.respectSilentModeKey),
-            offworldTheme: stored(OffworldTheme.defaultsKey)
+            offworldTheme: stored(OffworldTheme.defaultsKey),
+            coffeeButton: addOn(BaysylAddOns.coffeeButtonKey)
         )
     }
 
@@ -132,6 +153,10 @@ struct BaysylAddOnState: Codable, Equatable {
     static var current: BaysylAddOnState {
         var state = current(defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
             .withBriefState(defaults: .standard)
+            .withDeviceState(
+                lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                reduceMotion: UIAccessibility.isReduceMotionEnabled
+            )
         if UserDefaults.standard.bool(forKey: HealthShareDefaultsStore.enabledKey) {
             state.health = HealthShareStatusStore.load()
         }
@@ -141,7 +166,7 @@ struct BaysylAddOnState: Codable, Equatable {
     /// One line for the launch report Note, e.g. "widgets on, watch on, health off, ...".
     var reportLine: String {
         func word(_ on: Bool) -> String { on ? "on" : "off" }
-        return [
+        return ([
             "widgets \(word(widgetFeed))",
             "watch \(word(watchExtras))",
             "health \(word(healthShare))",
@@ -153,6 +178,7 @@ struct BaysylAddOnState: Codable, Equatable {
             "speak loop \(word(speakLoopStopped))",
             "silent mode \(respectSilentMode ? "respected" : "ignored")",
             "theme \(word(offworldTheme))"
-        ].joined(separator: ", ") + (health.map { "; health sync: \($0.line)" } ?? "")
+        ] + (coffeeButton.map { ["coffee \(word($0))"] } ?? []))
+            .joined(separator: ", ") + (health.map { "; health sync: \($0.line)" } ?? "")
     }
 }

@@ -79,6 +79,39 @@ struct NightscoutTrioSettingsSnapshot: JSON {
     /// switches, the appearance, and the state of the brief and the Health sync. Part of the fingerprint (without
     /// its timestamps, see `BaysylAddOnState.fingerprintForm`), so a change re-sends the profile.
     var baysyl: BaysylAddOnState? = nil
+    /// The saved temp target presets, in the order the app lists them. Read-only reporting; part of the
+    /// fingerprint, so adding, editing, reordering or deleting a preset re-sends the profile. Nil when the
+    /// presets could not be read. (Saved override presets are in the profile's own `overridePresets`.)
+    var tempTargetPresets: [NightscoutTempTargetPreset]? = nil
+}
+
+/// One saved temp target preset as reported in the `trioSettings` snapshot. Read-only: nothing reads this
+/// back into Trio, and reporting it starts, stops or changes no temp target.
+struct NightscoutTempTargetPreset: JSON, Equatable {
+    let name: String
+    /// Target in mg/dL, as stored.
+    let target: Decimal?
+    /// Duration in minutes.
+    let duration: Decimal?
+    /// The preset's own half-basal target in mg/dL (what its sensitivity percentage is derived from).
+    /// Absent when the preset uses the "Half Basal Exercise Target" preference.
+    let halfBasalTarget: Decimal?
+
+    /// Pure mapping from the stored values. A stored 0 stands for "not set", as Trio treats it.
+    static func make(
+        name: String?,
+        target: Decimal?,
+        duration: Decimal?,
+        halfBasalTarget: Decimal?
+    ) -> NightscoutTempTargetPreset {
+        func set(_ value: Decimal?) -> Decimal? { value.flatMap { $0 == 0 ? nil : $0 } }
+        return NightscoutTempTargetPreset(
+            name: name ?? "",
+            target: set(target),
+            duration: set(duration),
+            halfBasalTarget: set(halfBasalTarget)
+        )
+    }
 }
 
 struct NightscoutPresetOverride: JSON {
