@@ -2,6 +2,9 @@ import Foundation
 import SwiftUI
 import UserNotifications
 import WatchConnectivity
+#if os(iOS)
+    import UIKit
+#endif
 
 @MainActor final class Store: ObservableObject {
     static let shared = Store()
@@ -86,10 +89,24 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
                 await Relay.answer(askID: askID, text: text)
             }
         default:
+            // A plain tap on a push that carries an allowed link opens that app (the "Trio stopped" push).
+            #if os(iOS)
+                if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+                   let sealed = info["e"] as? String, let json = Box.open(sealed),
+                   let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+                   let link = obj["url"] as? String, Notifications.allowedLinks.contains(link.lowercased()),
+                   let url = URL(string: link)
+                {
+                    _ = await MainActor.run { UIApplication.shared.open(url) }
+                }
+            #endif
             break
         }
         await Store.shared.load()
     }
+
+    /// The only links a push may open. Anything else in a push is ignored.
+    static let allowedLinks: Set<String> = ["trio://"]
 }
 
 extension Color {
