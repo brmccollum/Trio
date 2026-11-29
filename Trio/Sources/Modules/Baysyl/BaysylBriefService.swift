@@ -18,6 +18,11 @@ final class BaysylBriefStore {
     static let lastGoodKey = "bryan.brief.lastGood"
     static let lastGoodReadAtKey = "bryan.brief.lastGoodReadAt"
     static let statusKey = "bryan.brief.status"
+    /// The Mac's check-in time in the last good brief (`BaysylBrief.checkIn`), kept beside it so the quiet
+    /// check and the settings report need no JSON decoding. Absent when that brief gave no time.
+    static let lastGoodCheckInKey = "bryan.brief.lastGoodCheckIn"
+    /// The check-in time of the quiet spell a notification was already sent for. See `BaysylQuietSpell`.
+    static let quietNotifiedForKey = "bryan.brief.quietNotifiedFor"
 
     /// Posted (on any thread) after the stored brief, the folder or the status changed.
     static let didChange = Notification.Name("bryan.brief.didChange")
@@ -55,6 +60,33 @@ final class BaysylBriefStore {
     }
 
     var lastGoodReadAt: Date? { defaults.object(forKey: Self.lastGoodReadAtKey) as? Date }
+    var lastGoodCheckIn: Date? { defaults.object(forKey: Self.lastGoodCheckInKey) as? Date }
+
+    /// The Mac's last check-in, while the phone KNOWS Baysyl has gone quiet: the last brief that was read was
+    /// already over an hour old when it was read. nil for "not quiet" and for "nothing read yet".
+    var quietSince: Date? {
+        BaysylQuiet.quietSince(checkIn: lastGoodCheckIn, readAt: lastGoodReadAt)
+    }
+
+    /// The quiet time to show beside the brief: only while the brief itself is shown.
+    var displayQuietSince: Date? {
+        #if DEBUG && targetEnvironment(simulator)
+            if let sample = BaysylDebug.sampleQuietSince { return sample }
+        #endif
+        return BaysylAddOns.brief ? quietSince : nil
+    }
+
+    var quietNotifiedFor: Date? {
+        get { defaults.object(forKey: Self.quietNotifiedForKey) as? Date }
+        set {
+            if let newValue {
+                defaults.set(newValue, forKey: Self.quietNotifiedForKey)
+            } else {
+                defaults.removeObject(forKey: Self.quietNotifiedForKey)
+            }
+        }
+    }
+
     var status: String { defaults.string(forKey: Self.statusKey) ?? "" }
     var folderName: String? { defaults.string(forKey: Self.folderNameKey) }
     var bookmark: Data? { defaults.data(forKey: Self.bookmarkKey) }
@@ -66,6 +98,11 @@ final class BaysylBriefStore {
         cacheLoaded = true
         if let data = try? JSONEncoder().encode(brief) { defaults.set(data, forKey: Self.lastGoodKey) }
         defaults.set(readAt, forKey: Self.lastGoodReadAtKey)
+        if let checkIn = brief.checkIn {
+            defaults.set(checkIn, forKey: Self.lastGoodCheckInKey)
+        } else {
+            defaults.removeObject(forKey: Self.lastGoodCheckInKey)
+        }
         lock.unlock()
     }
 
@@ -171,6 +208,8 @@ final class BaysylBriefService: @unchecked Sendable {
             self.queue.async {
                 BaysylLaunchGuard.shared.track("brief read") { self.read() }
                 self.release(attempted: true, at: Date())
+                // After every read attempt, good or not: is the Mac quiet? (Display and one notification.)
+                BaysylQuietService.shared.check()
             }
         }
     }

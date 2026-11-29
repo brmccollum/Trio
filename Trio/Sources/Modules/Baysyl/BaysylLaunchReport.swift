@@ -241,6 +241,8 @@ enum BaysylStartup {
         // so the first one is made here. Same rules as every tick: switch on, app active, unlocked, throttled.
         HealthShareService.appDidBecomeActive()
         BaysylBriefService.launchFinished()
+        // "Tell me when Baysyl goes quiet": listens for glucose updates only while its switch is on.
+        BaysylQuietService.shared.startIfNeeded()
     }
 
     /// Uploads waiting notes in its own low-priority task. Does nothing until this launch has finished and the

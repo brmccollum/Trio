@@ -6,8 +6,10 @@ import WidgetKit
 // `baysylDebugScreen()` is then an empty modifier and the sample brief is not compiled at all.
 //
 //   -BaysylSampleBrief 1          show a made-up brief instead of the stored one
+//   -BaysylQuietSample 1          the brief shows a made-up "Baysyl quiet since 5:53 am" line
 //   -BaysylShowScreen recs        open "Baysyl recommends" over the app
 //   -BaysylShowScreen coffee      open the Treatments screen (the Coffee button sits in its preset row)
+//   -BaysylCoffeeToast 1          Home opens with a made-up "Coffee logged" line showing (no Note is queued)
 //   -BaysylShowScreen addons      open the add-on settings sections over the app
 //   -BaysylShowScreen speech      the same, scrolled to the end
 //   -BaysylShowScreen systems     the sample brief's sections, scrolled to the Systems card
@@ -26,6 +28,12 @@ import WidgetKit
         static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
         static var wantsSampleBrief: Bool { arguments.contains("-BaysylSampleBrief") }
+
+        /// `-BaysylQuietSample 1`: the brief shows "Baysyl quiet since 5:53 am" (today, made up).
+        static var sampleQuietSince: Date? {
+            guard arguments.contains("-BaysylQuietSample") else { return nil }
+            return Calendar.current.date(bySettingHour: 5, minute: 53, second: 0, of: Date())
+        }
 
         static var screen: String? {
             guard let index = arguments.firstIndex(of: "-BaysylShowScreen"), index + 1 < arguments.count else {

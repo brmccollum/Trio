@@ -514,6 +514,10 @@ enum BaysylAddOns {
     /// The "Coffee" button with the meal preset buttons (a tap queues an inert Note). On by default.
     static let coffeeButtonKey = "bryan.addons.coffeeButton"
 
+    /// "Tell me when Baysyl goes quiet": one notification when the brief shows the Mac has stopped checking
+    /// in. A sub-switch of "Baysyl brief"; the sub-switch itself starts on.
+    static let quietNoticeKey = "bryan.addons.brief.quietNotice"
+
     /// The stored switch (a missing value means `defaultOn`), and never on while in safe mode.
     static func isOn(key: String, defaults: UserDefaults, safeMode: Bool, defaultOn: Bool = true) -> Bool {
         guard !safeMode else { return false }
@@ -523,6 +527,11 @@ enum BaysylAddOns {
     /// Baysyl brief: reads `brief.json` from the folder the user chose and shows it. Off by default.
     static var brief: Bool {
         isOn(key: briefKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode, defaultOn: false)
+    }
+
+    /// "Tell me when Baysyl goes quiet": needs "Baysyl brief" (so it is off in safe mode too).
+    static var quietNotice: Bool {
+        brief && ((UserDefaults.standard.object(forKey: quietNoticeKey) as? Bool) ?? true)
     }
 
     /// Spoken alerts, main switch. Off by default.

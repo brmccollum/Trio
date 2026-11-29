@@ -147,6 +147,12 @@ extension Home.RootView {
 
                 Spacer()
 
+                // One-tap Coffee (an inert Note, see BaysylCoffee): beside the bell, clear of every dosing control.
+                if showHomeCoffee {
+                    BaysylCoffeeHomeChip(message: $coffeeMessage)
+                        .padding(.trailing, 4)
+                }
+
                 alarmsPill
             }
         }.padding(.horizontal)

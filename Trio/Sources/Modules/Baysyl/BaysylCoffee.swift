@@ -93,6 +93,24 @@ final class BaysylCoffeeLog {
     }
 }
 
+// MARK: - The one tap action (shared by every Coffee button)
+
+extension BaysylCoffeeLog {
+    /// What every Coffee button does when tapped: the guarded tap on the shared log, the haptic, and (when a
+    /// Note was queued) a flush of the outbox. Returns the confirmation line to show.
+    @MainActor static func buttonTapped() -> String {
+        let result = shared.tap()
+        switch result {
+        case .logged:
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            BaysylStartup.flushOutbox()
+        case .alreadyLogged:
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        }
+        return BaysylCoffee.message(for: result)
+    }
+}
+
 // MARK: - Button
 
 /// The cup button, drawn to sit in the row of one-tap meal preset buttons. It reports what happened through
@@ -110,15 +128,7 @@ struct BaysylCoffeeButton: View {
 
     var body: some View {
         Button {
-            let result = BaysylCoffeeLog.shared.tap()
-            message = BaysylCoffee.message(for: result)
-            switch result {
-            case .logged:
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                BaysylStartup.flushOutbox()
-            case .alreadyLogged:
-                UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            }
+            message = BaysylCoffeeLog.buttonTapped()
         } label: {
             VStack(spacing: 4) {
                 icon
@@ -161,5 +171,101 @@ struct BaysylCoffeeButton: View {
             }
         }
         .frame(width: Config.iconSize, height: Config.iconSize)
+    }
+}
+
+// MARK: - Home screen chip
+
+/// The one-tap Coffee control on Home: a 32 pt round chip, the same size and rim as the alarm bell it sits
+/// beside in the IOB / COB row. Same action as `BaysylCoffeeButton` (`BaysylCoffeeLog.buttonTapped`).
+struct BaysylCoffeeHomeChip: View {
+    @Binding var message: String?
+
+    static let accessibilityLabel = "Log coffee"
+    static let size: CGFloat = 32
+
+    var body: some View {
+        let themed = OffworldTheme.isEnabled
+        let lit = message != nil
+        Button {
+            let line = BaysylCoffeeLog.buttonTapped()
+            message = line
+            UIAccessibility.post(notification: .announcement, argument: line)
+        } label: {
+            Group {
+                if themed {
+                    Image(systemName: BaysylCoffeeButton.symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(OffworldTheme.Swatch.gold.color)
+                        .offworldGlow(OffworldTheme.Swatch.gold.color)
+                        .frame(width: Self.size, height: Self.size)
+                        .overlay(
+                            Circle().stroke(
+                                (lit ? OffworldTheme.Swatch.gold : OffworldTheme.Swatch.brass).color,
+                                lineWidth: 1.5
+                            )
+                        )
+                } else {
+                    Image(systemName: BaysylCoffeeButton.symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: Self.size, height: Self.size)
+                        .overlay(Circle().stroke(Color.primary.opacity(lit ? 0.9 : 0.4), lineWidth: 2))
+                }
+            }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: Self.accessibilityLabel))
+        .accessibilityValue(Text(verbatim: message ?? ""))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The confirmation line on Home, drawn as an overlay so nothing moves. Not a control: taps pass through.
+struct BaysylCoffeeToast: View {
+    let message: String?
+
+    var body: some View {
+        ZStack {
+            if let message {
+                let themed = OffworldTheme.isEnabled
+                Text(verbatim: message)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .foregroundStyle(themed ? AnyShapeStyle(OffworldTheme.Swatch.gold.color) : AnyShapeStyle(.primary))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background {
+                        if themed {
+                            Capsule().fill(OffworldTheme.Swatch.panelRaised.color)
+                        } else {
+                            Capsule().fill(.regularMaterial)
+                        }
+                    }
+                    .overlay(
+                        Capsule().stroke(
+                            themed ? OffworldTheme.Swatch.brass.color : Color.primary.opacity(0.25),
+                            lineWidth: 1
+                        )
+                    )
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: message)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Clears a Coffee confirmation line after `BaysylCoffee.messageDuration`; a new tap restarts the wait.
+    func baysylCoffeeMessageExpiry(_ message: Binding<String?>) -> some View {
+        task(id: message.wrappedValue) {
+            guard message.wrappedValue != nil else { return }
+            try? await Task.sleep(nanoseconds: UInt64(BaysylCoffee.messageDuration * 1_000_000_000))
+            if !Task.isCancelled { message.wrappedValue = nil }
+        }
     }
 }

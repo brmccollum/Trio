@@ -51,10 +51,22 @@ enum BaysylBriefFormat {
 /// The brief as list sections, shown above the bundled recommendations.
 struct BaysylBriefSections: View {
     let brief: BaysylBrief
+    /// The Mac's last check-in while Baysyl is known to be quiet (see `BaysylQuiet`); nil shows no line.
+    var quietSince: Date? = nil
 
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
+                if let quietSince {
+                    Label {
+                        Text(verbatim: BaysylQuiet.line(since: quietSince))
+                    } icon: {
+                        Image(systemName: "moon.zzz")
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.secondary)
+                    .accessibilityIdentifier("baysyl-quiet-line")
+                }
                 Text(verbatim: brief.headline)
                     .font(.headline)
                     .fixedSize(horizontal: false, vertical: true)

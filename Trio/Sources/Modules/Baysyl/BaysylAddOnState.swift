@@ -57,6 +57,13 @@ struct BaysylAddOnState: Codable, Equatable {
     /// "Coffee button" (on by default; off in safe mode). Optional so a snapshot written before the switch
     /// existed still decodes; `current(defaults:safeMode:)` always fills it.
     var coffeeButton: Bool? = nil
+    /// "Tell me when Baysyl goes quiet" (needs "Baysyl brief"; the sub-switch starts on). Optional for the
+    /// same reason as `coffeeButton`.
+    var quietNotice: Bool? = nil
+    /// Whole minutes between the Mac's check-in in the last brief read and the moment this state was built
+    /// (state, not a setting). Absent while the brief is off, no folder is chosen or no brief gave a time.
+    /// NOT part of the settings fingerprint: it grows by itself.
+    var briefAgeMinutes: Int? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
@@ -64,6 +71,7 @@ struct BaysylAddOnState: Codable, Equatable {
         var copy = self
         copy.health = health.map { HealthShareStatus(lastAttempt: nil, result: $0.result, detail: "", queued: 0) }
         copy.briefLastRead = nil
+        copy.briefAgeMinutes = nil
         return copy
     }
 
@@ -79,8 +87,14 @@ struct BaysylAddOnState: Codable, Equatable {
     }
 
     /// Fills the three brief fields from the brief store's entries in `defaults`. A few reads, no I/O.
-    func withBriefState(defaults: UserDefaults) -> BaysylAddOnState {
+    func withBriefState(defaults: UserDefaults, now: Date = Date()) -> BaysylAddOnState {
         var copy = self
+        if brief, briefFolderChosen {
+            copy.briefAgeMinutes = BaysylQuiet.ageMinutes(
+                checkIn: defaults.object(forKey: BaysylBriefStore.lastGoodCheckInKey) as? Date,
+                now: now
+            )
+        }
         let lastRead = defaults.object(forKey: BaysylBriefStore.lastGoodReadAtKey) as? Date
         copy.briefFolderName = briefFolderChosen ? defaults.string(forKey: BaysylBriefStore.folderNameKey) : nil
         copy.briefLastRead = lastRead
@@ -113,7 +127,8 @@ struct BaysylAddOnState: Codable, Equatable {
         BaysylAddOns.speakLoopStoppedKey: true,
         BaysylAddOns.respectSilentModeKey: true,
         OffworldTheme.defaultsKey: false,
-        BaysylAddOns.coffeeButtonKey: true
+        BaysylAddOns.coffeeButtonKey: true,
+        BaysylAddOns.quietNoticeKey: true
     ]
 
     /// Reported as "is there a value", not as a switch.
@@ -132,20 +147,22 @@ struct BaysylAddOnState: Codable, Equatable {
 
         let health = addOn(HealthShareDefaultsStore.enabledKey)
         let spoken = addOn(BaysylAddOns.spokenAlertsKey)
+        let brief = addOn(BaysylAddOns.briefKey)
         return BaysylAddOnState(
             safeMode: safeMode,
             widgetFeed: addOn(BaysylAddOns.widgetFeedKey),
             watchExtras: addOn(BaysylAddOns.watchExtrasKey),
             healthShare: health,
             healthDays: health && stored(HealthShareDefaultsStore.daysEnabledKey),
-            brief: addOn(BaysylAddOns.briefKey),
+            brief: brief,
             briefFolderChosen: defaults.data(forKey: BaysylBriefStore.bookmarkKey) != nil,
             spokenAlerts: spoken,
             speakLows: spoken && stored(BaysylAddOns.speakLowsKey),
             speakLoopStopped: spoken && stored(BaysylAddOns.speakLoopStoppedKey),
             respectSilentMode: stored(BaysylAddOns.respectSilentModeKey),
             offworldTheme: stored(OffworldTheme.defaultsKey),
-            coffeeButton: addOn(BaysylAddOns.coffeeButtonKey)
+            coffeeButton: addOn(BaysylAddOns.coffeeButtonKey),
+            quietNotice: brief && stored(BaysylAddOns.quietNoticeKey)
         )
     }
 
@@ -166,19 +183,22 @@ struct BaysylAddOnState: Codable, Equatable {
     /// One line for the launch report Note, e.g. "widgets on, watch on, health off, ...".
     var reportLine: String {
         func word(_ on: Bool) -> String { on ? "on" : "off" }
-        return ([
-            "widgets \(word(widgetFeed))",
-            "watch \(word(watchExtras))",
-            "health \(word(healthShare))",
-            "health days \(word(healthDays))",
-            "brief \(word(brief))",
-            "brief folder \(briefFolderChosen ? "chosen" : "none")",
-            "speech \(word(spokenAlerts))",
-            "speak lows \(word(speakLows))",
-            "speak loop \(word(speakLoopStopped))",
-            "silent mode \(respectSilentMode ? "respected" : "ignored")",
-            "theme \(word(offworldTheme))"
-        ] + (coffeeButton.map { ["coffee \(word($0))"] } ?? []))
-            .joined(separator: ", ") + (health.map { "; health sync: \($0.line)" } ?? "")
+        return (
+            [
+                "widgets \(word(widgetFeed))",
+                "watch \(word(watchExtras))",
+                "health \(word(healthShare))",
+                "health days \(word(healthDays))",
+                "brief \(word(brief))",
+                "brief folder \(briefFolderChosen ? "chosen" : "none")"
+            ] + (quietNotice.map { ["quiet notice \(word($0))"] } ?? []) + [
+                "speech \(word(spokenAlerts))",
+                "speak lows \(word(speakLows))",
+                "speak loop \(word(speakLoopStopped))",
+                "silent mode \(respectSilentMode ? "respected" : "ignored")",
+                "theme \(word(offworldTheme))"
+            ] + (coffeeButton.map { ["coffee \(word($0))"] } ?? [])
+        )
+        .joined(separator: ", ") + (health.map { "; health sync: \($0.line)" } ?? "")
     }
 }

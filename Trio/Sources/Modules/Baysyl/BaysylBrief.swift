@@ -47,6 +47,12 @@ struct BaysylBrief: Codable, Equatable {
     var watch: Watch?
     /// The Mac's scheduled jobs and whether each ran on time. nil when the file gave no usable row.
     var jobs: [Job]?
+    /// When the Mac last wrote the file even though nothing in it changed (JSON key "alive"). `updated` only
+    /// moves when the content does, so this is the better sign that the Mac is running. nil when not given.
+    var alive: Date?
+
+    /// The Mac's last sign of life in this brief: `alive` when the file has one, otherwise `updated`.
+    var checkIn: Date? { alive ?? updated }
 
     /// One scheduled job on the Mac: a short name, when it last ran (as text) and whether that is on time.
     struct Job: Codable, Equatable {
@@ -128,7 +134,8 @@ enum BaysylBriefDecoder {
                 test: test,
                 today: string(root["today"]),
                 watch: watch(root["watch"]),
-                jobs: jobs(root["jobs"])
+                jobs: jobs(root["jobs"]),
+                alive: (root["alive"] as? String).flatMap(date(fromISO:))
             )
         )
     }
@@ -252,11 +259,15 @@ struct BaysylWatchBrief: Codable, Hashable, Sendable {
     var jobs: [Job] = []
     /// Seconds since 1970.
     var updated: TimeInterval?
+    /// Seconds since 1970 of the Mac's last check-in, only while the phone knows Baysyl has gone quiet
+    /// (see `BaysylQuiet`). nil otherwise: the watch then shows no "quiet" line.
+    var quietSince: TimeInterval?
 
     /// Uses the brief's `watch` object where it has one. A part it does not give is derived:
     /// tests from `test.title` (tag "TEST") followed by the item titles (tag "NOTE"), `now` from `today`,
     /// or else from the headline. Everything is capped again here, whatever the source.
-    init(_ brief: BaysylBrief) {
+    init(_ brief: BaysylBrief, quietSince: Date? = nil) {
+        self.quietSince = quietSince?.timeIntervalSince1970
         let cap = BaysylBriefDecoder.cap
         var tests = (brief.watch?.tests ?? []).map { Test(tag: $0.tag, action: cap($0.action, Self.doLimit)) }
         if tests.isEmpty {
@@ -295,6 +306,7 @@ struct BaysylWatchBrief: Codable, Hashable, Sendable {
             }
         }
         if let updated { result[WatchMessageKeys.baysylBriefUpdated] = updated }
+        if let quietSince { result[WatchMessageKeys.baysylBriefQuietSince] = quietSince }
         return result
     }
 }

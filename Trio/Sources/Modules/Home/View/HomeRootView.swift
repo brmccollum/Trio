@@ -52,6 +52,21 @@ extension Home {
         @State var chartReadoutDeterminationDate: Date? = nil
         /// Whether the readout owns the meal slot. The one thing the fade is keyed on.
         @State var isChartReadoutVisible = false
+        /// One-tap Coffee chip in the meal row (see BaysylCoffee): its switch and its confirmation line.
+        @AppStorage(BaysylAddOns.coffeeButtonKey) var coffeeSwitch = true
+        @State var coffeeMessage: String? = Home.RootView.initialCoffeeMessage
+
+        var showHomeCoffee: Bool { coffeeSwitch && !BaysylLaunchGuard.shared.isSafeMode }
+
+        /// Simulator screenshots only: `-BaysylCoffeeToast 1` shows a made-up confirmation line (no Note is queued).
+        static var initialCoffeeMessage: String? {
+            #if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-BaysylCoffeeToast") {
+                    return BaysylCoffee.message(for: .logged(Date()))
+                }
+            #endif
+            return nil
+        }
 
         @FetchRequest(fetchRequest: OverrideStored.fetch(
             NSPredicate.lastActiveOverride,
@@ -109,6 +124,11 @@ extension Home {
             .overlay(alignment: .bottomTrailing) {
                 chartInfoButton
                     .offset(x: 0, y: -18)
+            }
+            .overlay(alignment: .top) {
+                // Coffee confirmation: floats over the chart's top edge, moves nothing, takes no touches
+                BaysylCoffeeToast(message: coffeeMessage)
+                    .padding(.top, 6)
             }
             .overlay(alignment: .topTrailing) {
                 // borderless capsule (not a control); centered in the basal
@@ -271,6 +291,7 @@ extension Home {
             }
             .frame(maxWidth: .infinity)
             .environment(\.offworldMotion, offworldMotion)
+            .baysylCoffeeMessageExpiry($coffeeMessage)
         }
 
         @ViewBuilder func mainView() -> some View {

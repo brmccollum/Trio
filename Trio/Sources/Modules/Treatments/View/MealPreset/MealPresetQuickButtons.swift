@@ -56,11 +56,7 @@ struct MealPresetQuickButtons: View {
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                 // The confirmation line clears itself; a new tap restarts the wait.
-                .task(id: coffeeMessage) {
-                    guard coffeeMessage != nil else { return }
-                    try? await Task.sleep(nanoseconds: UInt64(BaysylCoffee.messageDuration * 1_000_000_000))
-                    if !Task.isCancelled { coffeeMessage = nil }
-                }
+                .baysylCoffeeMessageExpiry($coffeeMessage)
             }
             .listRowBackground(Color.chart)
         }

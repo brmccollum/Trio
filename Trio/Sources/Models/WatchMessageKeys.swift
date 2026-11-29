@@ -82,6 +82,8 @@ enum WatchMessageKeys {
     static let baysylBriefTestTag = "tag"
     static let baysylBriefTestDo = "do"
     static let baysylBriefUpdated = "updated"
+    /// Present only while Baysyl is known to be quiet: seconds since 1970 of the Mac's last check-in.
+    static let baysylBriefQuietSince = "quiet"
     static let baysylBriefJobs = "jobs"
     static let baysylBriefJobTag = "t"
     static let baysylBriefJobLast = "l"

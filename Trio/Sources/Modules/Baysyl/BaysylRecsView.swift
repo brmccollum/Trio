@@ -14,6 +14,10 @@ struct BaysylRecsView: View {
     var liveURL: URL? = BaysylLink.url
     /// The brief read from the chosen folder, if the "Baysyl brief" add-on is on and one has been read.
     var brief: BaysylBrief? = BaysylBriefStore.shared.displayBrief
+    /// The Mac's last check-in while Baysyl is known to be quiet; nil shows no "quiet" line.
+    var quietSince: Date? = BaysylBriefStore.shared.displayQuietSince
+    /// Set when a brief is read while this screen is open, so a fresh brief takes the "quiet" line away.
+    @State private var reread: (brief: BaysylBrief?, quietSince: Date?)?
 
     static let emptyMessage = "No recommendations bundled in this build. Open Baysyl for the live list."
     static let unreadableMessage =
@@ -21,8 +25,8 @@ struct BaysylRecsView: View {
 
     var body: some View {
         List {
-            if let brief {
-                BaysylBriefSections(brief: brief)
+            if let brief = reread?.brief ?? brief {
+                BaysylBriefSections(brief: brief, quietSince: reread.map(\.quietSince) ?? quietSince)
             }
 
             switch result {
@@ -59,6 +63,12 @@ struct BaysylRecsView: View {
         .background(appState.trioBackgroundColor(for: colorScheme))
         .navigationTitle(Text(verbatim: "Baysyl recommends"))
         .navigationBarTitleDisplayMode(.inline)
+        .onReceive(
+            Foundation.NotificationCenter.default.publisher(for: BaysylBriefStore.didChange).receive(on: DispatchQueue.main)
+        ) { _ in
+            let store = BaysylBriefStore.shared
+            reread = (store.displayBrief, store.displayQuietSince)
+        }
     }
 
     @ViewBuilder private func header(_ recs: BaysylRecs) -> some View {

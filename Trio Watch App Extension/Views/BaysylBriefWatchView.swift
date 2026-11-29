@@ -21,6 +21,8 @@ struct WatchBaysylBrief: Equatable {
     var tests: [Test]
     var jobs: [Job]
     var updated: Date?
+    /// The Mac's last check-in, sent only while the phone knows Baysyl has gone quiet.
+    var quietSince: Date?
 
     /// nil for an empty or unusable dictionary (the phone sends an empty one for "no brief").
     init?(dictionary: [String: Any]) {
@@ -39,6 +41,8 @@ struct WatchBaysylBrief: Equatable {
         if let text = dictionary[WatchMessageKeys.baysylBriefNow] as? String, !text.isEmpty { now = text }
         guard now != nil || !tests.isEmpty || !jobs.isEmpty else { return nil }
         updated = (dictionary[WatchMessageKeys.baysylBriefUpdated] as? TimeInterval)
+            .map { Date(timeIntervalSince1970: $0) }
+        quietSince = (dictionary[WatchMessageKeys.baysylBriefQuietSince] as? TimeInterval)
             .map { Date(timeIntervalSince1970: $0) }
     }
 }
@@ -70,6 +74,15 @@ struct BaysylBriefWatchView: View {
         let time = updated.formatted(date: .omitted, time: .shortened)
         if calendar.isDate(updated, inSameDayAs: now) { return "updated \(time)" }
         return "updated \(updated.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+    }
+
+    /// "Baysyl quiet since 5:53 am", with the weekday in front when that was not today.
+    static func quietLine(_ since: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let time = since.formatted(date: .omitted, time: .shortened)
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+            .lowercased()
+        if calendar.isDate(since, inSameDayAs: now) { return "Baysyl quiet since \(time)" }
+        return "Baysyl quiet since \(since.formatted(.dateTime.weekday(.abbreviated))) \(time)"
     }
 
     private var labelColor: Color { offworldTheme ? WatchOffworldTheme.muted : Color.secondary }
@@ -123,6 +136,15 @@ struct BaysylBriefWatchView: View {
     }
 
     @ViewBuilder private func content(_ brief: WatchBaysylBrief) -> some View {
+        // Only while the phone knows the Mac has stopped checking in: one small calm line, first on the page.
+        if let quietSince = brief.quietSince {
+            Text(verbatim: Self.quietLine(quietSince))
+                .font(.caption2)
+                .foregroundStyle(labelColor)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: offworldTheme ? .center : .leading)
+        }
         // Every test: one card, all the same weight.
         ForEach(Array(brief.tests.enumerated()), id: \.offset) { index, test in
             VStack(alignment: .leading, spacing: 3) {

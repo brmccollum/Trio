@@ -423,7 +423,10 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     // The Baysyl brief for the watch's Baysyl page (display only). The cached last good
                     // brief, or none while the "Baysyl brief" add-on is off: the watch then shows "No brief yet".
                     watchState.sendsBaysylBrief = true
-                    watchState.baysylBrief = BaysylBriefStore.shared.displayBrief.map(BaysylWatchBrief.init)
+                    let briefStore = BaysylBriefStore.shared
+                    watchState.baysylBrief = briefStore.displayBrief.map {
+                        BaysylWatchBrief($0, quietSince: briefStore.displayQuietSince)
+                    }
                 }
 
                 // Add limits and pump specific dosing increment settings values

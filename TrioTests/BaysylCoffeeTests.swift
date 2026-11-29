@@ -61,6 +61,12 @@ import Testing
         }
     }
 
+    @Test("The Home chip is the same button: same glyph, the asked-for label, the same message time") func homeChip() {
+        #expect(BaysylCoffeeHomeChip.accessibilityLabel == "Log coffee")
+        #expect(BaysylCoffeeButton.symbol == "cup.and.saucer.fill")
+        #expect(BaysylCoffee.messageDuration == 4)
+    }
+
     @Test("The text is fixed") func fixedText() {
         #expect(BaysylCoffee.noteText == "Coffee: with cream")
         #expect(BaysylCoffee.repeatGuard == 60)

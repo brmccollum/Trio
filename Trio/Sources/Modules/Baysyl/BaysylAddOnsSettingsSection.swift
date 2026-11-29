@@ -12,6 +12,7 @@ struct BaysylAddOnsSettingsSection: View {
     @AppStorage(BaysylAddOns.speakLoopStoppedKey) private var speakLoopStopped = true
     @AppStorage(BaysylAddOns.respectSilentModeKey) private var respectSilentMode = true
     @AppStorage(BaysylAddOns.coffeeButtonKey) private var coffeeButton = true
+    @AppStorage(BaysylAddOns.quietNoticeKey) private var quietNotice = true
 
     @State private var safeMode = BaysylLaunchGuard.shared.info.safeMode
     @State private var failures = BaysylLaunchGuard.shared.info.safeModeFailures
@@ -36,6 +37,12 @@ struct BaysylAddOnsSettingsSection: View {
     static let briefFootnote =
         "Reads brief.json from the folder you choose (read only) and shows it on Baysyl recommends, and on the "
             + "watch when Watch extras is on. Read when Trio is opened and every 15 minutes while it stays open."
+
+    static let quietTitle = "Tell me when Baysyl goes quiet"
+    static let quietFootnote =
+        "If the newest brief Trio has read is over an hour old, the brief says \"Baysyl quiet since\" and the "
+            + "time, and Trio sends one ordinary notification (never between 11 pm and 6 am). Trio only learns "
+            + "this when it reads the brief, so it needs Trio to have been opened. Nothing else changes."
 
     static let spokenTitle = "Spoken alerts"
     static let speakLowsTitle = "Speak lows"
@@ -75,6 +82,7 @@ struct BaysylAddOnsSettingsSection: View {
                     refresh()
                     BaysylSpeechService.shared.startIfNeeded()
                     BaysylBriefService.userChanged()
+                    BaysylQuietService.shared.startIfNeeded()
                 } label: {
                     Text(verbatim: Self.clearTitle)
                 }
@@ -119,7 +127,10 @@ struct BaysylAddOnsSettingsSection: View {
             Text(verbatim: Self.briefFootnote)
         }
         .onChange(of: brief) { _, isOn in
-            if isOn { BaysylBriefService.userChanged() }
+            if isOn {
+                BaysylBriefService.userChanged()
+                BaysylQuietService.shared.startIfNeeded()
+            }
         }
         .onReceive(
             Foundation.NotificationCenter.default.publisher(for: BaysylBriefStore.didChange).receive(on: DispatchQueue.main)
@@ -128,6 +139,19 @@ struct BaysylAddOnsSettingsSection: View {
             BaysylFolderPicker { url in
                 BaysylBriefService.shared.userChoseFolder(url)
             }
+        }
+
+        // Its own section, so the sentence about what the switch does sits directly under it.
+        Section {
+            Toggle(isOn: $quietNotice) {
+                Text(verbatim: Self.quietTitle)
+            }
+            .disabled(safeMode || !brief)
+        } footer: {
+            Text(verbatim: Self.quietFootnote)
+        }
+        .onChange(of: quietNotice) { _, isOn in
+            if isOn { BaysylQuietService.shared.startIfNeeded() }
         }
 
         Section {

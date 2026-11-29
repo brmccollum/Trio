@@ -35,7 +35,8 @@ import Testing
         #expect(state == BaysylAddOnState(
             safeMode: false, widgetFeed: true, watchExtras: true, healthShare: false, healthDays: false,
             brief: false, briefFolderChosen: false, spokenAlerts: false, speakLows: false,
-            speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true
+            speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true,
+            quietNotice: false
         ))
     }
 
@@ -126,7 +127,8 @@ import Testing
         let baysyl = try #require(json["baysyl"] as? [String: Any])
         let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
-            "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton"
+            "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton",
+            "quietNotice"
         ]
         #expect(Set(baysyl.keys) == switches.union(["briefFolderName", "briefLastRead", "briefStatus"]))
         #expect(switches.allSatisfy { baysyl[$0] is Bool })
@@ -224,8 +226,8 @@ import Testing
         let state = BaysylAddOnState.current(defaults: defaults, safeMode: false)
         #expect(
             state.reportLine ==
-                "widgets on, watch on, health off, health days off, brief off, brief folder none, speech off, "
-                + "speak lows off, speak loop off, silent mode respected, theme off, coffee on"
+                "widgets on, watch on, health off, health days off, brief off, brief folder none, quiet notice off, "
+                + "speech off, speak lows off, speak loop off, silent mode respected, theme off, coffee on"
         )
 
         let text = BaysylLaunchReport.text(
