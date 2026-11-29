@@ -234,6 +234,17 @@ struct TrioMainWatchView: View {
                 .ignoresSafeArea()
             }
             .onChange(of: currentPage) { _, _ in glitchTick += 1 }
+            // Off-world: the glitch also replays every so often while the screen is awake (Bryan, Nov 28: "I want it
+            // to glitch every so often"). The task exists only while effects are on: it is cancelled when the
+            // scene goes inactive, the display dims, Reduce Motion is on, a sheet covers the page or the theme is off.
+            .task(id: effectsOn) {
+                guard effectsOn else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64.random(in: 9_000_000_000 ... 22_000_000_000))
+                    if Task.isCancelled { break }
+                    glitchTick += 1
+                }
+            }
             // No `digitalCrownRotation` binding on the tab view (stock Trio had one, 0 through 2): on watchOS 10
             // and later the vertical-page style turns pages with the Digital Crown by itself, and only without a
             // competing binding does it hand the crown to a page's scroll view until that page reaches its end.
