@@ -301,8 +301,8 @@ struct BaysylBriefWatchView: View {
             WatchMessageKeys.baysylBriefUpdated: 1_795_875_600.0
         ])
     }
-#endif
 
-#Preview {
-    BaysylBriefWatchView(brief: WatchBaysylBrief.sample, offworldTheme: true)
-}
+    #Preview {
+        BaysylBriefWatchView(brief: WatchBaysylBrief.sample, offworldTheme: true)
+    }
+#endif
