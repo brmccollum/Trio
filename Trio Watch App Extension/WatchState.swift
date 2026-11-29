@@ -65,6 +65,10 @@ import WatchConnectivity
     var todayHighestGlucose: String?
     var todayLowestGlucose: String?
 
+    /// Off-world chart only: the low and high thresholds in the user's units, for two hairlines. Display only.
+    var chartLowGlucose: Double?
+    var chartHighGlucose: Double?
+
     /// The Baysyl brief for the Baysyl page, sent by the phone. Display only. `nil` shows "No brief yet".
     var baysylBrief: WatchBaysylBrief?
 
@@ -650,6 +654,13 @@ import WatchConnectivity
 
         if let todayLowestGlucose = message[WatchMessageKeys.todayLowestGlucose] as? String {
             self.todayLowestGlucose = todayLowestGlucose
+        }
+
+        if let low = message[WatchMessageKeys.chartLowGlucose] as? Double, low != chartLowGlucose {
+            chartLowGlucose = low
+        }
+        if let high = message[WatchMessageKeys.chartHighGlucose] as? Double, high != chartHighGlucose {
+            chartHighGlucose = high
         }
 
         // Baysyl brief (display only). An absent key leaves the old one alone; an empty dictionary clears it.

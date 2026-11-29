@@ -77,13 +77,18 @@ enum WatchMessageKeys {
     // Baysyl brief for the watch's Baysyl page (display only). `baysylBrief` holds a dictionary of the keys
     // below; an empty dictionary means "no brief" and clears the page.
     static let baysylBrief = "baysylBrief"
-    static let baysylBriefHeadline = "headline"
-    static let baysylBriefItems = "items"
-    static let baysylBriefItemTitle = "title"
-    static let baysylBriefItemPercent = "percent"
-    static let baysylBriefItemDetail = "detail"
-    static let baysylBriefTestTitle = "testTitle"
-    static let baysylBriefTestPredict = "testPredict"
-    static let baysylBriefToday = "today"
+    static let baysylBriefNow = "now"
+    static let baysylBriefTests = "tests"
+    static let baysylBriefTestTag = "tag"
+    static let baysylBriefTestDo = "do"
     static let baysylBriefUpdated = "updated"
+    static let baysylBriefJobs = "jobs"
+    static let baysylBriefJobTag = "t"
+    static let baysylBriefJobLast = "l"
+    static let baysylBriefJobOK = "k"
+
+    // Off-world chart only (display only): the low and high thresholds in the user's units, so the watch
+    // chart can draw the same two hairlines as the phone. Sent only while the theme is on.
+    static let chartLowGlucose = "chartLowGlucose"
+    static let chartHighGlucose = "chartHighGlucose"
 }

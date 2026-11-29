@@ -439,6 +439,14 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
                 // Appearance only: lets the watch mirror the optional Off-world theme.
                 watchState.offworldTheme = OffworldTheme.isEnabled
+                if watchState.offworldTheme {
+                    // Display only: the two threshold hairlines of the Off-world chart, in the user's units.
+                    func display(_ value: Decimal) -> Double {
+                        Double(truncating: (self.units == .mgdL ? value : value.asMmolL) as NSNumber)
+                    }
+                    watchState.chartLowGlucose = display(self.lowGlucose)
+                    watchState.chartHighGlucose = display(self.highGlucose)
+                }
 
                 // Forecast data comes from OrefDetermination's `forecasts` CoreData
                 // relationship (Set<Forecast>), NOT a `.predictions` property.
@@ -649,6 +657,9 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         if let value = state.todayPercentLow { dictionary[WatchMessageKeys.todayPercentLow] = value }
         if let value = state.todayHighestGlucose { dictionary[WatchMessageKeys.todayHighestGlucose] = value }
         if let value = state.todayLowestGlucose { dictionary[WatchMessageKeys.todayLowestGlucose] = value }
+
+        if let value = state.chartLowGlucose { dictionary[WatchMessageKeys.chartLowGlucose] = value }
+        if let value = state.chartHighGlucose { dictionary[WatchMessageKeys.chartHighGlucose] = value }
 
         // Baysyl brief (display only), only with watch extras on. An empty dictionary clears the watch's page.
         if state.sendsBaysylBrief {

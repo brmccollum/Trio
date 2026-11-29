@@ -7,6 +7,7 @@ import SwiftUI
 //   -BaysylShowScreen recs        open "Baysyl recommends" over the app
 //   -BaysylShowScreen addons      open the add-on settings sections over the app
 //   -BaysylShowScreen speech      the same, scrolled to the end
+//   -BaysylShowScreen systems     the sample brief's sections, scrolled to the Systems card
 
 #if DEBUG && targetEnvironment(simulator)
     enum BaysylDebug {
@@ -34,7 +35,20 @@ import SwiftUI
                 .init(title: "Sample item without a percent", percent: nil, detail: "")
             ],
             test: .init(title: "Sample test", predict: "Made-up prediction: peak 150 at 110 minutes."),
-            today: "Sample today line."
+            today: "Sample today line.",
+            watch: .init(
+                now: "Sample: pod hour 60 at 11:42 am",
+                tests: [
+                    .init(tag: "RUN", action: "Temp target 150 before the mile"),
+                    .init(tag: "SLUDGE", action: "No bolus, 60%")
+                ]
+            ),
+            jobs: [
+                .init(tag: "5 MIN", last: "running", ok: true),
+                .init(tag: "MONITOR", last: "8:40 pm", ok: true),
+                .init(tag: "DEEP", last: "9:49 am", ok: false),
+                .init(tag: "REVIEW", last: "6:20 am", ok: true)
+            ]
         )
     }
 
@@ -48,6 +62,15 @@ import SwiftUI
                     switch shown {
                     case "recs":
                         BaysylRecsView()
+                    case "systems":
+                        // The sample brief alone, scrolled to its last section (the Systems card).
+                        ScrollViewReader { proxy in
+                            List {
+                                BaysylBriefSections(brief: BaysylDebug.sampleBrief)
+                                Color.clear.frame(height: 1).id("end")
+                            }
+                            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                        }
                     case "speech":
                         ScrollViewReader { proxy in
                             List {

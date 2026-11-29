@@ -4,6 +4,10 @@ struct GlucoseTrendView: View {
     let state: WatchState
     let rotationDegrees: Double
     let isWatchStateDated: Bool
+    /// Off-world only: true while this page is the one showing and nothing covers it (moving decoration).
+    var motion: Bool = false
+    /// Off-world only: changes when the glitch reveal should play.
+    var glitchTick: Int = 0
 
     /// Determines the status color based on the time elapsed since the last loop
     /// - Parameter timeString: The time string representing minutes since last loop (format: "X min")
@@ -150,9 +154,16 @@ struct GlucoseTrendView: View {
                         .fontWeight(.semibold)
                         .font(currentGlucoseFontSize)
                         .foregroundStyle(isWatchStateDated ? Color.secondary : state.currentGlucoseColorString.toColor())
-                        .watchOffworldGlow(
+                        // Off-world: the half-second glitch reveal, and a halo that breathes slowly.
+                        .watchOffworldGlitch(
+                            trigger: glitchTick,
+                            active: state.offworldTheme && !isWatchStateDated,
+                            onScreen: motion
+                        )
+                        .watchOffworldBreathingGlow(
                             state.currentGlucoseColorString.toColor(),
-                            active: state.offworldTheme && !isWatchStateDated
+                            active: state.offworldTheme && !isWatchStateDated,
+                            onScreen: motion
                         )
 
                     if let delta = state.delta {
@@ -179,6 +190,10 @@ struct GlucoseTrendView: View {
             )
             .font(.system(size: minutesAgoFontSize))
             .fontWidth(isWatchStateDated ? .expanded : .standard)
+            // Off-world: the same line as a slim navy pill with the thin edge, warm-white fixed-width digits.
+            .foregroundStyle(state.offworldTheme ? AnyShapeStyle(WatchOffworldTheme.ink) : AnyShapeStyle(.primary))
+            .watchOffworldDigits(active: state.offworldTheme)
+            .watchOffworldCard(active: state.offworldTheme, cornerRadius: 9, horizontal: 9, vertical: 2)
 
             Spacer()
 

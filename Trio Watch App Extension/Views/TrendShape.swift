@@ -170,6 +170,13 @@ struct TrendShape: View {
             // Triangle with the color of the last gradient color
             Triangle(deviceType: deviceType)
                 .fill(WatchOffworldTheme.isEnabled ? WatchOffworldTheme.cyan : triangleColor)
+                // Off-world: the trend pointer glows like the phone's (two static halos, a thin chrome edge).
+                .overlay {
+                    if WatchOffworldTheme.isEnabled {
+                        Triangle(deviceType: deviceType).stroke(WatchOffworldTheme.chrome.opacity(0.6), lineWidth: 0.5)
+                    }
+                }
+                .watchOffworldIconGlow(WatchOffworldTheme.cyan, active: WatchOffworldTheme.isEnabled)
                 .frame(width: triangleSize, height: triangleSize)
                 .offset(x: triangleOffset)
                 .opacity(isWatchStateDated ? 0 : 1)

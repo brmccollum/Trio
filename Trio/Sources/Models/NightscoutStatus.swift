@@ -76,7 +76,8 @@ struct NightscoutTrioSettingsSnapshot: JSON {
     let appVersion: String
     let branchAndSha: String
     /// Private-build settings kept outside Trio's own preferences and app settings: safe mode, the add-on
-    /// switches, the appearance. Booleans only. Part of the fingerprint, so a change re-sends the profile.
+    /// switches, the appearance, and the state of the brief and the Health sync. Part of the fingerprint (without
+    /// its timestamps, see `BaysylAddOnState.fingerprintForm`), so a change re-sends the profile.
     var baysyl: BaysylAddOnState? = nil
 }
 

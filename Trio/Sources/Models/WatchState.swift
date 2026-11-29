@@ -45,6 +45,10 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var todayHighestGlucose: String?
     var todayLowestGlucose: String?
 
+    /// Off-world chart only: low and high thresholds in the user's units. Display only; nil with the theme off.
+    var chartLowGlucose: Double?
+    var chartHighGlucose: Double?
+
     /// The Baysyl brief for the watch's Baysyl page. Display only. nil means "no brief".
     var baysylBrief: BaysylWatchBrief?
     /// True when this state should tell the watch about the brief at all (watch extras on).
@@ -91,6 +95,8 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
             lhs.todayPercentLow == rhs.todayPercentLow &&
             lhs.todayHighestGlucose == rhs.todayHighestGlucose &&
             lhs.todayLowestGlucose == rhs.todayLowestGlucose &&
+            lhs.chartLowGlucose == rhs.chartLowGlucose &&
+            lhs.chartHighGlucose == rhs.chartHighGlucose &&
             lhs.baysylBrief == rhs.baysylBrief &&
             lhs.sendsBaysylBrief == rhs.sendsBaysylBrief
     }
@@ -131,6 +137,8 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(todayPercentLow)
         hasher.combine(todayHighestGlucose)
         hasher.combine(todayLowestGlucose)
+        hasher.combine(chartLowGlucose)
+        hasher.combine(chartHighGlucose)
         hasher.combine(baysylBrief)
         hasher.combine(sendsBaysylBrief)
     }

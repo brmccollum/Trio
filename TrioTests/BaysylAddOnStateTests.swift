@@ -111,34 +111,110 @@ import Testing
         }
     }
 
-    @Test("The snapshot carries the object, booleans only, and decodes without it") func snapshotJSON() throws {
+    @Test("The snapshot carries the object, never the folder path, and decodes without it") func snapshotJSON() throws {
         let (defaults, name) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(Data("secret/path/to/folder".utf8), forKey: BaysylBriefStore.bookmarkKey)
         defaults.set("Baysyl", forKey: BaysylBriefStore.folderNameKey)
-        let state = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        defaults.set(Date(timeIntervalSince1970: 1_795_875_600), forKey: BaysylBriefStore.lastGoodReadAtKey)
+        let plain = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        let state = plain.withBriefState(defaults: defaults)
 
         let data = try JSONCoding.encoder.encode(snapshot(state))
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let baysyl = try #require(json["baysyl"] as? [String: Any])
-        #expect(Set(baysyl.keys) == [
+        let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
             "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme"
-        ])
-        #expect(baysyl.values.allSatisfy { $0 is Bool })
+        ]
+        #expect(Set(baysyl.keys) == switches.union(["briefFolderName", "briefLastRead", "briefStatus"]))
+        #expect(switches.allSatisfy { baysyl[$0] is Bool })
         #expect(baysyl["briefFolderChosen"] as? Bool == true)
+        #expect(baysyl["briefFolderName"] as? String == "Baysyl")
+        #expect(baysyl["briefStatus"] as? String == "ok")
+        // The time is ISO 8601 text.
+        let lastRead = try #require(baysyl["briefLastRead"] as? String)
+        #expect(lastRead.hasPrefix("2026-11-28T14:20:00"))
         let whole = try #require(String(data: data, encoding: .utf8))
         #expect(!whole.contains("secret"))
-        #expect(!whole.contains("Baysyl"))
 
         let decoded = try JSONCoding.decoder.decode(NightscoutTrioSettingsSnapshot.self, from: data)
         #expect(decoded.baysyl == state)
+
+        // Without the brief state the object is the switches alone (as build 13 sent it), and that decodes too.
+        let plainData = try JSONCoding.encoder.encode(snapshot(plain))
+        let plainJSON = try #require(JSONSerialization.jsonObject(with: plainData) as? [String: Any])
+        #expect(Set(try #require(plainJSON["baysyl"] as? [String: Any]).keys) == switches)
+        #expect(try JSONCoding.decoder.decode(NightscoutTrioSettingsSnapshot.self, from: plainData).baysyl == plain)
 
         // A snapshot written before this field existed still decodes.
         let oldData = try JSONCoding.encoder.encode(snapshot(nil))
         let oldJSON = try #require(JSONSerialization.jsonObject(with: oldData) as? [String: Any])
         #expect(oldJSON["baysyl"] == nil)
         #expect(try JSONCoding.decoder.decode(NightscoutTrioSettingsSnapshot.self, from: oldData).baysyl == nil)
+    }
+
+    @Test("Brief state: folder name and status are reported, the status follows the last read") func briefState() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        func state() -> BaysylAddOnState {
+            BaysylAddOnState.current(defaults: defaults, safeMode: false).withBriefState(defaults: defaults)
+        }
+
+        // No folder: no name, even if an old name is still stored.
+        defaults.set("Old", forKey: BaysylBriefStore.folderNameKey)
+        #expect(state().briefFolderName == nil)
+        #expect(state().briefLastRead == nil)
+        #expect(state().briefStatus == "No folder chosen.")
+
+        let store = BaysylBriefStore(defaults: defaults)
+        store.setFolder(bookmark: Data([1, 2, 3]), name: "Baysyl")
+        #expect(state().briefFolderName == "Baysyl")
+        #expect(state().briefStatus == "No brief read yet.")
+
+        store.setStatus("No brief.json in that folder yet.")
+        #expect(state().briefStatus == "No brief.json in that folder yet.")
+
+        let brief = BaysylBrief(updated: nil, headline: "h", items: [], test: nil, today: nil)
+        store.save(brief, readAt: Date(timeIntervalSince1970: 5000))
+        store.setStatus("")
+        #expect(state().briefStatus == "ok")
+        #expect(state().briefLastRead == Date(timeIntervalSince1970: 5000))
+
+        // A later failed read: the problem is reported, the last good read time stays.
+        store.setStatus("brief.json is not valid JSON. Showing the last good brief.")
+        #expect(state().briefStatus == "brief.json is not valid JSON. Showing the last good brief.")
+        #expect(state().briefLastRead == Date(timeIntervalSince1970: 5000))
+
+        #expect(BaysylAddOnState.briefStatusText(folderChosen: false, hasRead: true, problem: "x") == "No folder chosen.")
+        #expect(BaysylAddOnState.briefStatusText(folderChosen: true, hasRead: true, problem: "") == "ok")
+    }
+
+    @Test("Fingerprint: folder name and brief status count, the last read time does not") func briefFingerprint() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = BaysylBriefStore(defaults: defaults)
+        store.setFolder(bookmark: Data([1]), name: "Baysyl")
+        let brief = BaysylBrief(updated: nil, headline: "h", items: [], test: nil, today: nil)
+        store.save(brief, readAt: Date(timeIntervalSince1970: 5000))
+        func fingerprint() -> String {
+            snapshot(BaysylAddOnState.current(defaults: defaults, safeMode: false).withBriefState(defaults: defaults))
+                .fingerprint
+        }
+        let base = fingerprint()
+
+        // A new brief read (only the time moves): no re-upload.
+        store.save(brief, readAt: Date(timeIntervalSince1970: 9000))
+        #expect(fingerprint() == base)
+
+        store.setStatus("No brief.json in that folder yet.")
+        let failing = fingerprint()
+        #expect(failing != base)
+        store.setStatus("")
+        #expect(fingerprint() == base)
+
+        store.setFolder(bookmark: Data([1]), name: "Other")
+        #expect(fingerprint() != base)
     }
 
     @Test("The launch report names the add-on state before the stages") func launchReport() throws {

@@ -12,6 +12,9 @@ struct TodayStatsView: View {
     let offworldTheme: Bool
     /// Dims the numbers when the watch state is older than one loop cycle.
     let isDated: Bool
+    /// Off-world only: true while this page is showing, and a counter that plays the glitch reveal.
+    var motion: Bool = false
+    var glitchTick: Int = 0
 
     private static let placeholder = "--"
 
@@ -21,7 +24,7 @@ struct TodayStatsView: View {
     }
 
     private var labelColor: Color {
-        offworldTheme ? WatchOffworldTheme.gold : Color.secondary
+        offworldTheme ? WatchOffworldTheme.muted : Color.secondary
     }
 
     /// Any time below range today is shown in red; zero and "no data" are not.
@@ -33,6 +36,60 @@ struct TodayStatsView: View {
     }
 
     var body: some View {
+        if offworldTheme {
+            themedBody
+        } else {
+            stockBody
+        }
+    }
+
+    /// Off-world: the same five values on one rounded navy card under a wide-face heading.
+    private var themedBody: some View {
+        VStack(spacing: 2) {
+            Text("Today")
+                .font(WatchOffworldTheme.heading(10))
+                .textCase(.uppercase)
+                .foregroundStyle(WatchOffworldTheme.gold)
+
+            VStack(spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(timeInRange ?? Self.placeholder)
+                        .font(.title2.weight(.semibold))
+                        .watchOffworldDisplayFont(.title2, active: true)
+                        .foregroundStyle(valueColor)
+                        .watchOffworldDigits(active: true)
+                        .watchOffworldGlitch(trigger: glitchTick, active: !isDated, onScreen: motion)
+                        .watchOffworldGlow(WatchOffworldTheme.cyan, active: !isDated)
+                    Text("in range")
+                        .font(.caption2)
+                        .foregroundStyle(WatchOffworldTheme.muted)
+                }
+
+                Rectangle()
+                    .fill(WatchOffworldTheme.panelBorder)
+                    .frame(height: 1)
+
+                Grid(horizontalSpacing: 10, verticalSpacing: 0) {
+                    GridRow {
+                        cell("Average", average, valueColor)
+                        cell("Time low", percentLow, percentLowColor)
+                    }
+                    GridRow {
+                        cell("Highest", highest, valueColor)
+                        cell("Lowest", lowest, valueColor)
+                    }
+                }
+            }
+            .watchOffworldCard(active: true, cornerRadius: 12, horizontal: 8, vertical: 3)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .padding(.horizontal, 8)
+        // Sits a little higher than the stock layout so the card ends above the button bar.
+        .padding(.bottom, 14)
+    }
+
+    private var stockBody: some View {
         VStack(spacing: 4) {
             Text("Today")
                 .font(.caption2)
@@ -43,17 +100,9 @@ struct TodayStatsView: View {
                 Text(timeInRange ?? Self.placeholder)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(valueColor)
-                    .watchOffworldDigits(active: offworldTheme)
-                    .watchOffworldGlow(WatchOffworldTheme.cyan, active: offworldTheme && !isDated)
                 Text("in range")
                     .font(.caption2)
                     .foregroundStyle(labelColor)
-            }
-
-            if offworldTheme {
-                Rectangle()
-                    .fill(WatchOffworldTheme.brass)
-                    .frame(height: 1)
             }
 
             Grid(horizontalSpacing: 10, verticalSpacing: 3) {

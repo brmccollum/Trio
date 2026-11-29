@@ -12,7 +12,8 @@ import UIKit
 /// The folder bookmark, the last good brief and the last read status, in UserDefaults.
 final class BaysylBriefStore {
     static let bookmarkKey = "bryan.brief.folderBookmark"
-    /// The folder's display name, for the Settings line only. Never uploaded.
+    /// The folder's display name (last path component), for the Settings line and, since build 14, the
+    /// `trioSettings.baysyl.briefFolderName` report. The path and the bookmark are never uploaded.
     static let folderNameKey = "bryan.brief.folderName"
     static let lastGoodKey = "bryan.brief.lastGood"
     static let lastGoodReadAtKey = "bryan.brief.lastGoodReadAt"

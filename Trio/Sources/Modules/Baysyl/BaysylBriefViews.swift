@@ -117,5 +117,32 @@ struct BaysylBriefSections: View {
             }
             .listRowBackground(OffworldRowFill())
         }
+
+        // The Mac's scheduled jobs: one small row each. Absent when the brief gave none.
+        if let jobs = brief.jobs, !jobs.isEmpty {
+            Section {
+                ForEach(Array(jobs.enumerated()), id: \.offset) { _, job in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: job.tag)
+                            .font(.caption.weight(.semibold).monospaced())
+                        Spacer(minLength: 0)
+                        Text(verbatim: job.last)
+                            .font(.caption)
+                            .foregroundStyle(Color.secondary)
+                        Text(verbatim: job.ok ? Self.jobOKMark : Self.jobLateMark)
+                            .font(.caption.weight(.heavy))
+                            .foregroundStyle(job.ok ? Color.green : Color.orange)
+                            .frame(minWidth: 36, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text(verbatim: "Systems")
+            }
+            .listRowBackground(OffworldRowFill())
+        }
     }
+
+    static let jobOKMark = "OK"
+    static let jobLateMark = "LATE"
 }

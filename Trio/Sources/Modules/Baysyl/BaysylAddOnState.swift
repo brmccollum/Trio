@@ -4,7 +4,8 @@ import Foundation
 /// as it is reported in the `trioSettings` snapshot of the Nightscout profile upload (object "baysyl") and in
 /// the "Trio launch report:" Note.
 ///
-/// Read-only reporting. Booleans only: no path, no folder name, no text. Nothing reads this back into Trio.
+/// Read-only reporting. Booleans, plus the state of the brief (folder name, last read, status) and of the
+/// Health sync. Never a path or a bookmark. Nothing reads this back into Trio.
 /// Each value is the EFFECTIVE state: a switch that safe mode is holding off is reported as off.
 struct BaysylAddOnState: Codable, Equatable {
     /// The launch guard has turned the add-ons off for this run.
@@ -19,7 +20,7 @@ struct BaysylAddOnState: Codable, Equatable {
     let healthDays: Bool
     /// "Baysyl brief".
     let brief: Bool
-    /// A folder has been chosen for the brief. Never the folder itself.
+    /// A folder has been chosen for the brief.
     let briefFolderChosen: Bool
     /// "Spoken alerts".
     let spokenAlerts: Bool
@@ -34,12 +35,49 @@ struct BaysylAddOnState: Codable, Equatable {
     /// What the last Health sync did (state, not a setting): when, the result, notes still waiting.
     /// Only `health.result` counts towards the settings fingerprint, see `fingerprintForm`.
     var health: HealthShareStatus? = nil
+    /// The NAME of the folder chosen for the brief (its last path component, as shown in Settings). Never the
+    /// path or the bookmark. Absent when no folder is chosen. Part of the settings fingerprint.
+    var briefFolderName: String? = nil
+    /// When a brief was last read and decoded cleanly (state, not a setting). ISO 8601 in the upload.
+    /// NOT part of the settings fingerprint: it changes with every new brief.
+    var briefLastRead: Date? = nil
+    /// The status under "Choose folder", without the folder and the time (they have their own keys):
+    /// "No folder chosen.", "No brief read yet.", "ok", or the problem the last read reported.
+    /// Part of the settings fingerprint, so a change of status re-sends the profile; it only changes when a
+    /// read starts or stops failing.
+    var briefStatus: String? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
     var fingerprintForm: BaysylAddOnState {
         var copy = self
         copy.health = health.map { HealthShareStatus(lastAttempt: nil, result: $0.result, detail: "", queued: 0) }
+        copy.briefLastRead = nil
+        return copy
+    }
+
+    static let briefStatusOK = "ok"
+    static let briefStatusNoFolder = "No folder chosen."
+    static let briefStatusNeverRead = "No brief read yet."
+
+    /// The brief status as reported. Pure. `problem` is the text the last read stored ("" for none).
+    static func briefStatusText(folderChosen: Bool, hasRead: Bool, problem: String) -> String {
+        guard folderChosen else { return briefStatusNoFolder }
+        if !problem.isEmpty { return problem }
+        return hasRead ? briefStatusOK : briefStatusNeverRead
+    }
+
+    /// Fills the three brief fields from the brief store's entries in `defaults`. A few reads, no I/O.
+    func withBriefState(defaults: UserDefaults) -> BaysylAddOnState {
+        var copy = self
+        let lastRead = defaults.object(forKey: BaysylBriefStore.lastGoodReadAtKey) as? Date
+        copy.briefFolderName = briefFolderChosen ? defaults.string(forKey: BaysylBriefStore.folderNameKey) : nil
+        copy.briefLastRead = lastRead
+        copy.briefStatus = Self.briefStatusText(
+            folderChosen: briefFolderChosen,
+            hasRead: lastRead != nil,
+            problem: defaults.string(forKey: BaysylBriefStore.statusKey) ?? ""
+        )
         return copy
     }
 
@@ -93,6 +131,7 @@ struct BaysylAddOnState: Codable, Equatable {
     /// The app's state right now. A few UserDefaults reads and one short lock; no I/O of its own.
     static var current: BaysylAddOnState {
         var state = current(defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
+            .withBriefState(defaults: .standard)
         if UserDefaults.standard.bool(forKey: HealthShareDefaultsStore.enabledKey) {
             state.health = HealthShareStatusStore.load()
         }

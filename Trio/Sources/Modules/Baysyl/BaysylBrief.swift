@@ -20,11 +20,40 @@ struct BaysylBrief: Codable, Equatable {
         var predict: String
     }
 
+    /// What the Mac wrote for the watch's Baysyl page: one short line and a list of tests to run.
+    struct Watch: Codable, Equatable {
+        struct Test: Codable, Equatable {
+            /// One upper-case word: "RUN", "SLUDGE", "BASAL", ...
+            var tag: String
+            /// What to do, in a few words. JSON key "do".
+            var action: String
+
+            enum CodingKeys: String, CodingKey {
+                case tag
+                case action = "do"
+            }
+        }
+
+        var now: String?
+        var tests: [Test]
+    }
+
     var updated: Date?
     var headline: String
     var items: [Item]
     var test: Test?
     var today: String?
+    /// nil when the file had no usable `watch` object; the watch page is then derived, see `BaysylWatchBrief`.
+    var watch: Watch?
+    /// The Mac's scheduled jobs and whether each ran on time. nil when the file gave no usable row.
+    var jobs: [Job]?
+
+    /// One scheduled job on the Mac: a short name, when it last ran (as text) and whether that is on time.
+    struct Job: Codable, Equatable {
+        var tag: String
+        var last: String
+        var ok: Bool
+    }
 }
 
 enum BaysylBriefDecodeError: Error, Equatable {
@@ -52,6 +81,17 @@ enum BaysylBriefDecoder {
     static let maxBytes = 64 * 1024
     static let maxStringLength = 300
     static let maxItems = 6
+    /// Limits of the optional `watch` object.
+    static let maxWatchTests = 5
+    static let watchNowLimit = 60
+    static let watchTagLimit = 8
+    static let watchDoLimit = 40
+    /// The tag of a watch test that came without one.
+    static let defaultWatchTag = "TEST"
+    /// Limits of the optional `jobs` array.
+    static let maxJobs = 6
+    static let jobTagLimit = 9
+    static let jobLastLimit = 16
 
     /// Reads schema version 1. Unknown fields are ignored; a field of the wrong type is treated as absent;
     /// strings are capped at `maxStringLength`; at most `maxItems` items are kept. Never throws or traps.
@@ -86,9 +126,54 @@ enum BaysylBriefDecoder {
                 headline: headline,
                 items: items,
                 test: test,
-                today: string(root["today"])
+                today: string(root["today"]),
+                watch: watch(root["watch"]),
+                jobs: jobs(root["jobs"])
             )
         )
+    }
+
+    /// The optional `jobs` array: `[{"tag": "5 MIN", "last": "running", "ok": true}]`. A row needs all three
+    /// parts with the right types (`ok` a JSON boolean, not 0/1 and not text) or it is skipped. The tag is kept
+    /// as given (spaces and digits included), upper-cased and cut at 9 characters; `last` is capped at 16; at
+    /// most 6 rows are kept. No usable row is the same as no array.
+    static func jobs(_ value: Any?) -> [BaysylBrief.Job]? {
+        var jobs: [BaysylBrief.Job] = []
+        for case let raw as [String: Any] in (value as? [Any]) ?? [] {
+            guard jobs.count < maxJobs else { break }
+            guard let tag = string(raw["tag"]),
+                  let last = string(raw["last"], limit: jobLastLimit),
+                  let number = raw["ok"] as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID()
+            else { continue }
+            let shortTag = String(tag.uppercased().prefix(jobTagLimit)).trimmingCharacters(in: .whitespaces)
+            jobs.append(BaysylBrief.Job(tag: shortTag, last: last, ok: number.boolValue))
+        }
+        return jobs.isEmpty ? nil : jobs
+    }
+
+    /// The optional `watch` object: `{"now": text, "tests": [{"tag": word, "do": text}]}`. `now` is capped at
+    /// 60 characters, `do` at 40, a tag is one upper-case word of at most 8 characters, at most 5 tests are
+    /// kept. A test without a usable `do` is skipped; one without a usable tag gets "TEST". Anything of the
+    /// wrong type is treated as absent, and an object with neither part is no object at all.
+    static func watch(_ value: Any?) -> BaysylBrief.Watch? {
+        guard let raw = value as? [String: Any] else { return nil }
+        var tests: [BaysylBrief.Watch.Test] = []
+        for case let entry as [String: Any] in (raw["tests"] as? [Any]) ?? [] {
+            guard tests.count < maxWatchTests else { break }
+            guard let action = string(entry["do"], limit: watchDoLimit) else { continue }
+            tests.append(BaysylBrief.Watch.Test(tag: tag(entry["tag"]) ?? defaultWatchTag, action: action))
+        }
+        let now = string(raw["now"], limit: watchNowLimit)
+        guard now != nil || !tests.isEmpty else { return nil }
+        return BaysylBrief.Watch(now: now, tests: tests)
+    }
+
+    /// The first word of a string, upper-cased, letters and digits only, at most 8 characters (cut, no "…").
+    static func tag(_ value: Any?) -> String? {
+        guard let text = string(value) else { return nil }
+        let word = text.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""
+        let clean = String(word.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(watchTagLimit))
+        return clean.isEmpty ? nil : clean
     }
 
     /// A non-empty string, flattened to one line and capped. nil for anything else.
@@ -137,54 +222,78 @@ enum BaysylBriefDecoder {
 
 // MARK: - Watch payload
 
-/// The part of a brief that is sent to the watch: fewer items and shorter text, to keep the payload small.
+/// What is sent to the watch's Baysyl page: one short "now" line and up to five tests, each a tag and a few
+/// words, plus up to six job rows. No headline, no percents, no detail text: the payload stays about a kilobyte
+/// at the very most.
 struct BaysylWatchBrief: Codable, Hashable, Sendable {
-    struct Item: Codable, Hashable, Sendable {
-        var title: String
-        var percent: Int?
-        var detail: String
+    struct Test: Codable, Hashable, Sendable {
+        var tag: String
+        var action: String
     }
 
-    static let maxItems = 4
-    static let headlineLimit = 160
-    static let titleLimit = 60
-    static let detailLimit = 120
-    static let lineLimit = 160
+    static let maxTests = BaysylBriefDecoder.maxWatchTests
+    static let nowLimit = BaysylBriefDecoder.watchNowLimit
+    static let doLimit = BaysylBriefDecoder.watchDoLimit
+    /// Tags used when the brief has no `watch` object and the page is derived from its other parts.
+    static let fallbackTestTag = BaysylBriefDecoder.defaultWatchTag
+    static let fallbackItemTag = "NOTE"
 
-    var headline: String
-    var items: [Item]
-    var testTitle: String?
-    var testPredict: String?
-    var today: String?
+    struct Job: Codable, Hashable, Sendable {
+        var tag: String
+        var last: String
+        var ok: Bool
+    }
+
+    static let maxJobs = BaysylBriefDecoder.maxJobs
+
+    var now: String?
+    var tests: [Test]
+    /// The Mac's scheduled jobs; empty when the brief has none.
+    var jobs: [Job] = []
     /// Seconds since 1970.
     var updated: TimeInterval?
 
+    /// Uses the brief's `watch` object where it has one. A part it does not give is derived:
+    /// tests from `test.title` (tag "TEST") followed by the item titles (tag "NOTE"), `now` from `today`,
+    /// or else from the headline. Everything is capped again here, whatever the source.
     init(_ brief: BaysylBrief) {
         let cap = BaysylBriefDecoder.cap
-        headline = cap(brief.headline, Self.headlineLimit)
-        items = brief.items.prefix(Self.maxItems).map {
-            Item(title: cap($0.title, Self.titleLimit), percent: $0.percent, detail: cap($0.detail, Self.detailLimit))
+        var tests = (brief.watch?.tests ?? []).map { Test(tag: $0.tag, action: cap($0.action, Self.doLimit)) }
+        if tests.isEmpty {
+            if let test = brief.test {
+                tests.append(Test(tag: Self.fallbackTestTag, action: cap(test.title, Self.doLimit)))
+            }
+            tests += brief.items.map { Test(tag: Self.fallbackItemTag, action: cap($0.title, Self.doLimit)) }
         }
-        testTitle = brief.test.map { cap($0.title, Self.titleLimit) }
-        testPredict = brief.test.map { cap($0.predict, Self.lineLimit) }
-        today = brief.today.map { cap($0, Self.lineLimit) }
+        self.tests = Array(tests.prefix(Self.maxTests))
+        now = cap(brief.watch?.now ?? brief.today ?? brief.headline, Self.nowLimit)
+        jobs = (brief.jobs ?? []).prefix(Self.maxJobs).map {
+            Job(
+                tag: String($0.tag.prefix(BaysylBriefDecoder.jobTagLimit)),
+                last: cap($0.last, BaysylBriefDecoder.jobLastLimit),
+                ok: $0.ok
+            )
+        }
         updated = brief.updated?.timeIntervalSince1970
     }
 
     /// Property-list values only, under `WatchMessageKeys`. Absent parts are left out.
     var dictionary: [String: Any] {
         var result: [String: Any] = [
-            WatchMessageKeys.baysylBriefHeadline: headline,
-            WatchMessageKeys.baysylBriefItems: items.map { item -> [String: Any] in
-                var entry: [String: Any] = [WatchMessageKeys.baysylBriefItemTitle: item.title]
-                if let percent = item.percent { entry[WatchMessageKeys.baysylBriefItemPercent] = percent }
-                if !item.detail.isEmpty { entry[WatchMessageKeys.baysylBriefItemDetail] = item.detail }
-                return entry
+            WatchMessageKeys.baysylBriefTests: tests.map {
+                [WatchMessageKeys.baysylBriefTestTag: $0.tag, WatchMessageKeys.baysylBriefTestDo: $0.action]
             }
         ]
-        if let testTitle { result[WatchMessageKeys.baysylBriefTestTitle] = testTitle }
-        if let testPredict, !testPredict.isEmpty { result[WatchMessageKeys.baysylBriefTestPredict] = testPredict }
-        if let today { result[WatchMessageKeys.baysylBriefToday] = today }
+        if let now { result[WatchMessageKeys.baysylBriefNow] = now }
+        if !jobs.isEmpty {
+            result[WatchMessageKeys.baysylBriefJobs] = jobs.map { job -> [String: Any] in
+                [
+                    WatchMessageKeys.baysylBriefJobTag: job.tag,
+                    WatchMessageKeys.baysylBriefJobLast: job.last,
+                    WatchMessageKeys.baysylBriefJobOK: job.ok
+                ]
+            }
+        }
         if let updated { result[WatchMessageKeys.baysylBriefUpdated] = updated }
         return result
     }

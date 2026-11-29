@@ -3,7 +3,8 @@ import Testing
 
 @testable import Trio
 
-/// Tests for the display-only Baysyl brief: defensive decoding, the read policy and the watch payload.
+/// Tests for the display-only Baysyl brief: defensive decoding (the `watch` object included), the read
+/// policy and the watch payload with its fallback.
 @Suite("Baysyl brief tests") struct BaysylBriefTests {
     private func decode(_ json: String) -> Result<BaysylBrief, BaysylBriefDecodeError> {
         BaysylBriefDecoder.decode(Data(json.utf8))
@@ -170,34 +171,216 @@ import Testing
 
     // MARK: Watch payload
 
-    @Test("The watch gets at most 4 items and shorter text") func watchPayload() throws {
-        let long = String(repeating: "b", count: 300)
-        let brief = BaysylBrief(
-            updated: Date(timeIntervalSince1970: 2000),
-            headline: long,
-            items: (1 ... 6).map { .init(title: "t\($0) \(long)", percent: $0 == 2 ? nil : 10 * $0, detail: long) },
-            test: .init(title: "Test", predict: ""),
-            today: nil
+    // MARK: The `watch` object
+
+    @Test("The watch object decodes: a now line and tagged tests") func watchObject() throws {
+        let brief = try decode("""
+        {"v":1,"headline":"h","watch":{"now":"Pod hour 60 at 11:42 am","tests":[
+          {"tag":"RUN","do":"Temp target 150 before the mile"},{"tag":"sludge","do":"No bolus, 60%","extra":1}],
+          "future":true}}
+        """).get()
+        #expect(brief.watch == .init(
+            now: "Pod hour 60 at 11:42 am",
+            tests: [
+                .init(tag: "RUN", action: "Temp target 150 before the mile"),
+                .init(tag: "SLUDGE", action: "No bolus, 60%")
+            ]
+        ))
+        // A brief without the object has none, and one stored before the field existed still decodes.
+        #expect(try decode(good).get().watch == nil)
+        let old = Data(#"{"headline":"h","items":[]}"#.utf8)
+        #expect(try JSONDecoder().decode(BaysylBrief.self, from: old).watch == nil)
+        // The stored form keeps it.
+        let data = try JSONEncoder().encode(brief)
+        #expect(try JSONDecoder().decode(BaysylBrief.self, from: data) == brief)
+    }
+
+    @Test("Watch object limits: now 60, do 40, tag one word of 8, five tests") func watchLimits() throws {
+        let long = String(repeating: "c", count: 200)
+        let tests = (1 ... 9).map { #"{"tag":"t\#($0)","do":"\#($0) \#(long)"}"# }.joined(separator: ",")
+        let watch = try #require(
+            try decode(#"{"v":1,"headline":"h","watch":{"now":"\#(long)","tests":[\#(tests)]}}"#).get().watch
+        )
+        #expect(watch.now?.count == 60)
+        #expect(watch.now?.hasSuffix("…") == true)
+        #expect(watch.tests.count == 5)
+        #expect(watch.tests.map(\.tag) == ["T1", "T2", "T3", "T4", "T5"])
+        #expect(watch.tests.allSatisfy { $0.action.count == 40 && $0.action.hasSuffix("…") })
+
+        #expect(BaysylBriefDecoder.tag("late food") == "LATE")
+        #expect(BaysylBriefDecoder.tag("  pod-day3 ") == "PODDAY3")
+        #expect(BaysylBriefDecoder.tag("extraordinarily") == "EXTRAORD")
+        #expect(BaysylBriefDecoder.tag("!!") == nil)
+        #expect(BaysylBriefDecoder.tag("") == nil)
+        #expect(BaysylBriefDecoder.tag(7) == nil)
+    }
+
+    @Test("Watch object: wrong types are absent, never fatal") func watchWrongTypes() throws {
+        func watch(_ json: String) throws -> BaysylBrief.Watch? {
+            try decode(#"{"v":1,"headline":"h","watch":\#(json)}"#).get().watch
+        }
+        #expect(try watch(#""text""#) == nil)
+        #expect(try watch("[1,2]") == nil)
+        #expect(try watch("null") == nil)
+        #expect(try watch("{}") == nil)
+        #expect(try watch(#"{"now":5,"tests":"none"}"#) == nil)
+        #expect(try watch(#"{"now":"   ","tests":[]}"#) == nil)
+        #expect(try watch(#"{"now":"only now","tests":{"tag":"A","do":"b"}}"#) == .init(now: "only now", tests: []))
+        // A test needs a usable "do"; a missing or unusable tag becomes "TEST".
+        let mixed = try #require(try watch("""
+        {"tests":[7,"x",{"tag":"RUN"},{"tag":"RUN","do":9},{"tag":"RUN","do":" "},{"do":"no tag"},
+                  {"tag":12,"do":"number tag"},{"tag":"--","do":"symbols"},{"tag":"POD","do":"kept\\nflat"}]}
+        """))
+        #expect(mixed.now == nil)
+        #expect(mixed.tests == [
+            .init(tag: "TEST", action: "no tag"),
+            .init(tag: "TEST", action: "number tag"),
+            .init(tag: "TEST", action: "symbols"),
+            .init(tag: "POD", action: "kept flat")
+        ])
+    }
+
+    // MARK: Watch payload
+
+    @Test("The watch payload uses the watch object when the brief has one") func watchPayload() throws {
+        var brief = try decode(good).get()
+        brief.watch = .init(
+            now: "Pod hour 60 at 11:42 am",
+            tests: [.init(tag: "RUN", action: "Temp target 150 before the mile"), .init(tag: "POD", action: "Change it")]
         )
         let watch = BaysylWatchBrief(brief)
-        #expect(watch.headline.count == 160)
-        #expect(watch.items.count == 4)
-        #expect(watch.items.allSatisfy { $0.title.count == 60 && $0.detail.count == 120 })
+        #expect(watch.now == "Pod hour 60 at 11:42 am")
+        #expect(watch.tests == [
+            .init(tag: "RUN", action: "Temp target 150 before the mile"),
+            .init(tag: "POD", action: "Change it")
+        ])
 
         let dictionary = watch.dictionary
-        #expect(dictionary[WatchMessageKeys.baysylBriefHeadline] as? String == watch.headline)
-        let items = try #require(dictionary[WatchMessageKeys.baysylBriefItems] as? [[String: Any]])
-        #expect(items.count == 4)
-        #expect(items[0][WatchMessageKeys.baysylBriefItemPercent] as? Int == 10)
-        #expect(items[1][WatchMessageKeys.baysylBriefItemPercent] == nil)
-        #expect(dictionary[WatchMessageKeys.baysylBriefTestTitle] as? String == "Test")
-        #expect(dictionary[WatchMessageKeys.baysylBriefTestPredict] == nil)
-        #expect(dictionary[WatchMessageKeys.baysylBriefToday] == nil)
-        #expect(dictionary[WatchMessageKeys.baysylBriefUpdated] as? TimeInterval == 2000)
+        #expect(Set(dictionary.keys) == [
+            WatchMessageKeys.baysylBriefNow, WatchMessageKeys.baysylBriefTests, WatchMessageKeys.baysylBriefUpdated
+        ])
+        #expect(dictionary[WatchMessageKeys.baysylBriefNow] as? String == "Pod hour 60 at 11:42 am")
+        let tests = try #require(dictionary[WatchMessageKeys.baysylBriefTests] as? [[String: String]])
+        #expect(tests == [
+            [WatchMessageKeys.baysylBriefTestTag: "RUN", WatchMessageKeys.baysylBriefTestDo: "Temp target 150 before the mile"],
+            [WatchMessageKeys.baysylBriefTestTag: "POD", WatchMessageKeys.baysylBriefTestDo: "Change it"]
+        ])
+        #expect(dictionary[WatchMessageKeys.baysylBriefUpdated] as? TimeInterval == 1_795_875_600)
+    }
 
-        // Small enough for a watch message, and made of property-list values only.
+    @Test("Without a watch object the page is derived from the test and the item titles") func watchFallback() throws {
+        let derived = BaysylWatchBrief(try decode(good).get())
+        #expect(derived.now == "Pod hour 60 at 11:42 am")
+        #expect(derived.tests == [
+            .init(tag: "TEST", action: "No-bolus Sludge"),
+            .init(tag: "NOTE", action: "High temp target before a paddle"),
+            .init(tag: "NOTE", action: "Afternoon ratio")
+        ])
+
+        // No today line: the headline, capped at 60. No test: item titles only. Nothing at all: no tests.
+        let long = String(repeating: "b", count: 300)
+        let bare = BaysylWatchBrief(BaysylBrief(
+            updated: nil,
+            headline: long,
+            items: (1 ... 6).map { .init(title: "t\($0) \(long)", percent: 50, detail: long) },
+            test: nil,
+            today: nil
+        ))
+        #expect(bare.now?.count == 60)
+        #expect(bare.tests.count == 5)
+        #expect(bare.tests.allSatisfy { $0.tag == "NOTE" && $0.action.count == 40 })
+        #expect(bare.tests.first?.action.hasPrefix("t1 ") == true)
+        #expect(bare.dictionary[WatchMessageKeys.baysylBriefUpdated] == nil)
+        let minimal = BaysylWatchBrief(try decode(#"{"v":1,"headline":"Hello"}"#).get())
+        #expect(minimal.now == "Hello")
+        #expect(minimal.tests.isEmpty)
+
+        // Each part falls back by itself.
+        var nowOnly = try decode(good).get()
+        nowOnly.watch = .init(now: "Just this", tests: [])
+        #expect(BaysylWatchBrief(nowOnly).now == "Just this")
+        #expect(BaysylWatchBrief(nowOnly).tests.first == .init(tag: "TEST", action: "No-bolus Sludge"))
+        var testsOnly = try decode(good).get()
+        testsOnly.watch = .init(now: nil, tests: [.init(tag: "RUN", action: "Go")])
+        #expect(BaysylWatchBrief(testsOnly).now == "Pod hour 60 at 11:42 am")
+        #expect(BaysylWatchBrief(testsOnly).tests == [.init(tag: "RUN", action: "Go")])
+    }
+
+    @Test("The largest watch payload stays small and is property-list only") func watchPayloadSize() throws {
+        let long = String(repeating: "w", count: 300)
+        let tests = (1 ... 9).map { _ in #"{"tag":"\#(long)","do":"\#(long)"}"# }.joined(separator: ",")
+        let jobs = (1 ... 9).map { _ in #"{"tag":"\#(long)","last":"\#(long)","ok":false}"# }.joined(separator: ",")
+        let brief = try decode(
+            #"{"v":1,"updated":"2026-11-28T14:20:00Z","headline":"\#(long)","watch":{"now":"\#(long)","tests":[\#(tests)]},"jobs":[\#(jobs)]}"#
+        ).get()
+        let dictionary = BaysylWatchBrief(brief).dictionary
         let data = try PropertyListSerialization.data(fromPropertyList: dictionary, format: .binary, options: 0)
-        #expect(data.count < 2500)
+        #expect(BaysylWatchBrief(brief).jobs.count == 6)
+        #expect(data.count < 1400)
+    }
+
+    // MARK: Jobs
+
+    @Test("Jobs decode: tag kept and upper-cased, last capped, ok a real boolean") func jobs() throws {
+        let brief = try decode("""
+        {"v":1,"headline":"h","jobs":[{"tag":"5 min","last":"running","ok":true},
+          {"tag":"DEEP","last":"9:49 am","ok":false,"more":1}]}
+        """).get()
+        #expect(brief.jobs == [
+            .init(tag: "5 MIN", last: "running", ok: true),
+            .init(tag: "DEEP", last: "9:49 am", ok: false)
+        ])
+        #expect(try decode(good).get().jobs == nil)
+        // Stored form: round-trips, and a brief stored before the field existed still decodes.
+        let data = try JSONEncoder().encode(brief)
+        #expect(try JSONDecoder().decode(BaysylBrief.self, from: data) == brief)
+        let old = Data(#"{"headline":"h","items":[]}"#.utf8)
+        #expect(try JSONDecoder().decode(BaysylBrief.self, from: old).jobs == nil)
+    }
+
+    @Test("Jobs: wrong types skip the row, six rows at most, limits 9 and 16") func jobsDefensive() throws {
+        func jobs(_ json: String) throws -> [BaysylBrief.Job]? {
+            try decode(#"{"v":1,"headline":"h","jobs":\#(json)}"#).get().jobs
+        }
+        #expect(try jobs(#""text""#) == nil)
+        #expect(try jobs(#"{"tag":"A","last":"b","ok":true}"#) == nil)
+        #expect(try jobs("[]") == nil)
+        #expect(try jobs("null") == nil)
+        let mixed = try #require(try jobs("""
+        [7,"x",{"tag":"A","last":"b"},{"tag":"A","last":"b","ok":1},{"tag":"A","last":"b","ok":"true"},
+         {"tag":5,"last":"b","ok":true},{"tag":"A","last":9,"ok":true},{"tag":" ","last":"b","ok":true},
+         {"last":"b","ok":true},{"tag":"kept","last":"now","ok":false}]
+        """))
+        #expect(mixed == [.init(tag: "KEPT", last: "now", ok: false)])
+
+        let long = String(repeating: "z", count: 60)
+        let rows = (1 ... 9).map { #"{"tag":"j\#($0) \#(long)","last":"\#(long)","ok":true}"# }.joined(separator: ",")
+        let many = try #require(try jobs("[\(rows)]"))
+        #expect(many.count == 6)
+        #expect(many.map { $0.tag.prefix(2) } == ["J1", "J2", "J3", "J4", "J5", "J6"])
+        #expect(many.allSatisfy { $0.tag.count == 9 && $0.last.count == 16 })
+        #expect(try jobs(#"[{"tag":"nightly  job","last":"x","ok":true}]"#)?.first?.tag == "NIGHTLY")
+    }
+
+    @Test("Jobs reach the watch payload; none means no key") func jobsPayload() throws {
+        let brief = try decode("""
+        {"v":1,"headline":"h","jobs":[{"tag":"5 MIN","last":"running","ok":true},{"tag":"DEEP","last":"9:49 am","ok":false}]}
+        """).get()
+        let watch = BaysylWatchBrief(brief)
+        #expect(watch.jobs == [
+            .init(tag: "5 MIN", last: "running", ok: true),
+            .init(tag: "DEEP", last: "9:49 am", ok: false)
+        ])
+        let rows = try #require(watch.dictionary[WatchMessageKeys.baysylBriefJobs] as? [[String: Any]])
+        #expect(rows.count == 2)
+        #expect(rows[0][WatchMessageKeys.baysylBriefJobTag] as? String == "5 MIN")
+        #expect(rows[0][WatchMessageKeys.baysylBriefJobLast] as? String == "running")
+        #expect(rows[0][WatchMessageKeys.baysylBriefJobOK] as? Bool == true)
+        #expect(rows[1][WatchMessageKeys.baysylBriefJobOK] as? Bool == false)
+
+        let none = BaysylWatchBrief(try decode(good).get())
+        #expect(none.jobs.isEmpty)
+        #expect(none.dictionary[WatchMessageKeys.baysylBriefJobs] == nil)
     }
 
     @Test("Settings line") func settingsLine() {
