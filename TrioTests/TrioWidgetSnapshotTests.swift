@@ -216,7 +216,7 @@ import Testing
     }
 
     @Test("Themed colours are the app's Off-world mint and amber") func themedHexMatchesApp() {
-        #expect(TrioWidgetTone.themedInRangeHex == OffworldTheme.Swatch.mint.rawValue)
+        #expect(TrioWidgetTone.themedInRangeHex == OffworldTheme.Swatch.cyan.rawValue)
         #expect(TrioWidgetTone.themedHighHex == OffworldTheme.Swatch.amber.rawValue)
     }
 

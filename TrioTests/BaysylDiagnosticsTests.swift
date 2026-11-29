@@ -62,6 +62,20 @@ import Testing
         #expect(summaries.last == expectedHang)
     }
 
+    @Test("Angle brackets in a termination reason are made Note-safe (Nightscout strips tag-like text)") func noteSafe() {
+        #expect(
+            BaysylDiagnosticSummary.noteSafe("<RBSTerminateContext| domain:10 code:0x8BADF00D>") ==
+                "(RBSTerminateContext| domain:10 code:0x8BADF00D)"
+        )
+        let summary = BaysylDiagnosticSummary.summary(
+            of: ["diagnosticMetaData": ["terminationReason": "<RBSTerminateContext| code:0x8BADF00D explanation:x>"]],
+            label: "crash",
+            fallbackBuild: "b/1"
+        )
+        #expect(summary.contains("termination (RBSTerminateContext| code:0x8BADF00D explanation:x)"))
+        #expect(!summary.contains("<"))
+    }
+
     @Test("The exception message, device and bundle identifier never reach the summary") func nothingPersonal() {
         let joined = BaysylDiagnosticSummary.summaries(
             payloadJSON: crashPayload,

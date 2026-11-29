@@ -19,7 +19,51 @@ extension UserDefaults {
     }
 }
 
+/// Decides whether a content state is worth sending to the Live Activity. Display only.
+///
+/// The manager builds and pushes a state every time any of its inputs is set again (glucose rows are
+/// re-saved when they are uploaded to Nightscout or Apple Health, IOB and the determination each arrive
+/// on their own, the app moves between foreground and background), and many of those states are equal to
+/// the one already showing. Every push makes the widget extension draw the lock screen and all Dynamic
+/// Island layouts again, so an equal state is held back. It is let through again after `resendAfter`, so
+/// an update the system dropped is repaired within one loop cycle. A state with no determination time is
+/// always sent (its stale date moves with the clock).
+struct LiveActivityPushGate {
+    static let resendAfter: TimeInterval = 4 * 60
+
+    private var lastState: LiveActivityAttributes.ContentState?
+    private var lastActivityID: String?
+    private var lastPush: Date?
+    /// Pushes held back since the gate was made (for the log).
+    private(set) var skipped = 0
+
+    mutating func shouldPush(_ state: LiveActivityAttributes.ContentState, activityID: String, now: Date = Date()) -> Bool {
+        if state.date != nil, state == lastState, activityID == lastActivityID, let lastPush,
+           now.timeIntervalSince(lastPush) >= 0, now.timeIntervalSince(lastPush) < Self.resendAfter
+        {
+            skipped += 1
+            return false
+        }
+        lastState = state
+        lastActivityID = activityID
+        lastPush = now
+        return true
+    }
+
+    /// Forget the last state (the activity ended or was replaced).
+    mutating func reset() {
+        lastState = nil
+        lastActivityID = nil
+        lastPush = nil
+    }
+}
+
 extension LiveActivityAttributes.ContentState {
+    /// Placeholder for the date of an override or temp target that is not there. The views read these dates
+    /// only while the adjustment is active. A fixed value (instead of the time of building) keeps two states
+    /// built from the same data equal, which is what `LiveActivityPushGate` compares.
+    static let noDate = Date(timeIntervalSince1970: 0)
+
     static func formatGlucose(_ value: Int, units: GlucoseUnits, forceSign: Bool) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -70,7 +114,8 @@ extension LiveActivityAttributes.ContentState {
         iob: Decimal?,
         override: OverrideData?,
         tempTarget: TempTargetData?,
-        widgetItems: [LiveActivityAttributes.LiveActivityItem]?
+        widgetItems: [LiveActivityAttributes.LiveActivityItem]?,
+        podExpiresAt: Date? = nil
     ) {
         let glucose = bg.glucose
         let formattedBG = Self.formatGlucose(Int(glucose), units: units, forceSign: false)
@@ -110,12 +155,12 @@ extension LiveActivityAttributes.ContentState {
             tdd: determination?.tdd ?? 0 as Decimal,
             isOverrideActive: override?.isActive ?? false,
             overrideName: override?.overrideName ?? "Override",
-            overrideDate: override?.date ?? Date(),
+            overrideDate: override?.date ?? Self.noDate,
             overrideDuration: override?.duration ?? 0,
             overrideTarget: override?.target ?? 0,
             isTempTargetActive: tempTarget?.isActive ?? false,
             tempTargetName: tempTarget?.tempTargetName ?? "Temp Target",
-            tempTargetDate: tempTarget?.date ?? Date(),
+            tempTargetDate: tempTarget?.date ?? Self.noDate,
             tempTargetDuration: tempTarget?.duration ?? 0,
             tempTargetTarget: tempTarget?.target ?? 0,
             widgetItems: widgetItems ?? [], // set empty array here to silence compiler; this can never be nil
@@ -144,7 +189,8 @@ extension LiveActivityAttributes.ContentState {
             useDetailedViewWatchOS: settings.smartStackView == .detailed,
             detailedViewState: detailedState,
             isInitialState: false,
-            offworld: OffworldTheme.isEnabled ? true : nil
+            offworld: OffworldTheme.isEnabled ? true : nil,
+            podExpiresAt: podExpiresAt
         )
     }
 }

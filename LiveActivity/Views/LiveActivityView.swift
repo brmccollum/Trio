@@ -62,6 +62,13 @@ struct LiveActivityView: View {
             }
             .addLiveActivityModifiers(isWatchOS: true, state: context.state)
 
+        } else if LiveActivityOffworld.isOn(context.state), context.state.useDetailedViewIOS {
+            // Off-world theme: the same chart and items, drawn by the shared themed views.
+            OffworldLiveDetailedView(state: context.state, isStale: context.isStale, numberColor: numberColor)
+                .addLiveActivityModifiers(isWatchOS: false, state: context.state)
+        } else if LiveActivityOffworld.isOn(context.state), !context.state.isInitialState {
+            OffworldLiveSimpleView(state: context.state, isStale: context.isStale, numberColor: numberColor)
+                .addLiveActivityModifiers(isWatchOS: false, state: context.state)
         } else if context.state.useDetailedViewIOS {
             VStack {
                 LiveActivityChartView(context: context, additionalState: context.state.detailedViewState)
@@ -161,10 +168,7 @@ struct LiveActivityView: View {
                     Text("Live Activity Expired. Open Trio to Refresh").minimumScaleFactor(0.01)
                 } else {
                     HStack(spacing: 3) {
-                        LiveActivityBGAndTrendView(context: context, size: .expanded, glucoseColor: glucoseColor)
-                            .liveActivityOffworldNumber(context.state, size: 34, color: numberColor)
-                            .font(.title)
-                        LiveActivityOffworldLowTag(state: context.state)
+                        LiveActivityBGAndTrendView(context: context, size: .expanded, glucoseColor: glucoseColor).font(.title)
                         Spacer()
                         VStack(alignment: .trailing, spacing: 5) {
                             LiveActivityGlucoseDeltaLabelView(
@@ -189,14 +193,12 @@ struct LiveActivityExpandedLeadingView: View {
     var glucoseColor: Color
 
     var body: some View {
-        LiveActivityBGAndTrendView(context: context, size: .expanded, glucoseColor: glucoseColor)
-            .liveActivityOffworldNumber(
-                context.state,
-                size: 22,
-                color: LiveActivityOffworld.currentGlucoseColor(context.state, stock: glucoseColor) ?? glucoseColor
-            )
-            .font(.title2)
-            .padding(.leading, 5)
+        if let themed = LiveActivityOffworld.currentGlucoseColor(context.state, stock: glucoseColor) {
+            OffworldLiveIsland.ExpandedLeading(state: context.state, isStale: context.isStale, numberColor: themed)
+        } else {
+            LiveActivityBGAndTrendView(context: context, size: .expanded, glucoseColor: glucoseColor).font(.title2)
+                .padding(.leading, 5)
+        }
     }
 }
 
@@ -205,8 +207,12 @@ struct LiveActivityExpandedTrailingView: View {
     var glucoseColor: Color
 
     var body: some View {
-        LiveActivityGlucoseDeltaLabelView(context: context, glucoseColor: glucoseColor).font(.title2)
-            .padding(.trailing, 5)
+        if LiveActivityOffworld.isOn(context.state) {
+            OffworldLiveIsland.ExpandedTrailing(state: context.state, isStale: context.isStale)
+        } else {
+            LiveActivityGlucoseDeltaLabelView(context: context, glucoseColor: glucoseColor).font(.title2)
+                .padding(.trailing, 5)
+        }
     }
 }
 
@@ -217,8 +223,13 @@ struct LiveActivityExpandedBottomView: View {
         if context.state.isInitialState {
             Text("Live Activity Expired. Open Trio to Refresh").minimumScaleFactor(0.01)
         } else if context.state.useDetailedViewIOS {
-            LiveActivityChartView(context: context, additionalState: context.state.detailedViewState)
-                .addIsWatchOS()
+            if LiveActivityOffworld.isOn(context.state) {
+                OffworldLiveChart(state: context.state)
+                    .frame(maxHeight: 84)
+            } else {
+                LiveActivityChartView(context: context, additionalState: context.state.detailedViewState)
+                    .addIsWatchOS()
+            }
         }
     }
 }
@@ -227,10 +238,14 @@ struct LiveActivityExpandedCenterView: View {
     var context: ActivityViewContext<LiveActivityAttributes>
 
     var body: some View {
-        LiveActivityUpdatedLabelView(context: context, isDetailedLayout: false)
-            .font(Font.caption)
-            .foregroundStyle(Color.secondary)
-            .addIsWatchOS()
+        if LiveActivityOffworld.isOn(context.state) {
+            OffworldLiveIsland.ExpandedCenter(state: context.state, isStale: context.isStale)
+        } else {
+            LiveActivityUpdatedLabelView(context: context, isDetailedLayout: false)
+                .font(Font.caption)
+                .foregroundStyle(Color.secondary)
+                .addIsWatchOS()
+        }
     }
 }
 
@@ -239,7 +254,11 @@ struct LiveActivityCompactLeadingView: View {
     var glucoseColor: Color
 
     var body: some View {
-        LiveActivityBGAndTrendView(context: context, size: .compact, glucoseColor: glucoseColor).padding(.leading, 4)
+        if let themed = LiveActivityOffworld.currentGlucoseColor(context.state, stock: glucoseColor) {
+            OffworldLiveIsland.CompactLeading(state: context.state, isStale: context.isStale, numberColor: themed)
+        } else {
+            LiveActivityBGAndTrendView(context: context, size: .compact, glucoseColor: glucoseColor).padding(.leading, 4)
+        }
     }
 }
 
@@ -248,7 +267,11 @@ struct LiveActivityCompactTrailingView: View {
     var glucoseColor: Color
 
     var body: some View {
-        LiveActivityGlucoseDeltaLabelView(context: context, glucoseColor: glucoseColor).padding(.trailing, 4)
+        if LiveActivityOffworld.isOn(context.state) {
+            OffworldLiveIsland.CompactTrailing(state: context.state, isStale: context.isStale)
+        } else {
+            LiveActivityGlucoseDeltaLabelView(context: context, glucoseColor: glucoseColor).padding(.trailing, 4)
+        }
     }
 }
 

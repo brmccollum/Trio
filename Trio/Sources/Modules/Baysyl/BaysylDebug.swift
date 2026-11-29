@@ -1,4 +1,6 @@
+import ActivityKit
 import SwiftUI
+import WidgetKit
 
 // Screenshot aids for the simulator. Nothing in this file exists in a release build or on a device:
 // `baysylDebugScreen()` is then an empty modifier and the sample brief is not compiled at all.
@@ -8,6 +10,15 @@ import SwiftUI
 //   -BaysylShowScreen addons      open the add-on settings sections over the app
 //   -BaysylShowScreen speech      the same, scrolled to the end
 //   -BaysylShowScreen systems     the sample brief's sections, scrolled to the Systems card
+//   -BaysylShowScreen live        the Off-world Live Activity views (lock screen, Dynamic Island) on a mock
+//                                 lock screen; add -BaysylLiveCase high|low|stale|lines|simple for other states
+//                                 and -BaysylLivePod 90 for a pod that reaches 72 hours in 90 minutes
+//   -BaysylPodExpires 90          the Home chart's pod markers, for a pod that reaches 72 hours in 90 minutes
+//                                 (-4200 puts the change itself, 72 hours earlier, two hours back on the chart)
+//   -BaysylShowScreen widgets     the glucose widgets (small, medium, lock-screen) theme on and theme off
+//   -BaysylLiveActivity on|off    start a real Live Activity with made-up content, theme on or off
+//                                 (-BaysylLiveCase applies; -BaysylLiveUpdates N then sends N more updates,
+//                                 one a second, to measure what one update costs the widget extension)
 
 #if DEBUG && targetEnvironment(simulator)
     enum BaysylDebug {
@@ -52,39 +63,338 @@ import SwiftUI
         )
     }
 
+    extension BaysylDebug {
+        static func value(after flag: String) -> String? {
+            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+
+        static var liveCase: String { value(after: "-BaysylLiveCase") ?? "range" }
+
+        /// Made-up Live Activity content. Never real data.
+        static func liveState(
+            _ name: String = liveCase,
+            offworld: Bool = true,
+            detailed: Bool = true,
+            now: Date = Date(),
+            step: Int = 0
+        ) -> LiveActivityAttributes.ContentState {
+            // Six hours of 5-minute readings: a calm start, a rise over the high line, a dip under the low
+            // line, and back into range. `step` shifts the newest value so that consecutive states differ.
+            let count = 72
+            var values: [Int] = (0 ..< count).map { index in
+                let t = Double(index) / Double(count - 1)
+                let rise = 95 * exp(-pow((t - 0.42) / 0.11, 2))
+                let dip = -62 * exp(-pow((t - 0.72) / 0.07, 2))
+                return Int(118 + rise + dip + 6 * sin(t * 21))
+            }
+            let newest: Int
+            switch name {
+            case "high": newest = 214
+            case "low": newest = 62
+            default: newest = 146
+            }
+            for back in 0 ..< 8 {
+                let weight = Double(8 - back) / 8
+                values[count - 1 - back] = Int(Double(values[count - 1 - back]) * (1 - weight) + Double(newest) * weight)
+            }
+            values[count - 1] = newest + step
+            let reading = now.addingTimeInterval(-120)
+            let chart = values.enumerated().map { index, value in
+                LiveActivityAttributes.ChartItem(
+                    value: Decimal(value),
+                    date: reading.addingTimeInterval(Double(index - (count - 1)) * 300)
+                )
+            }
+            let drift = name == "high" ? -3 : (name == "low" ? 4 : 1)
+            let middle = (0 ..< 24).map { newest + $0 * drift }
+            let lines = name == "lines"
+            let detail = LiveActivityAttributes.ContentAdditionalState(
+                chart: chart,
+                rotationDegrees: 0,
+                cob: 14,
+                iob: 2.5,
+                tdd: 38.4,
+                isOverrideActive: name == "high",
+                overrideName: "Exercise",
+                overrideDate: now.addingTimeInterval(-3600),
+                overrideDuration: 120,
+                overrideTarget: 150,
+                isTempTargetActive: name == "low",
+                tempTargetName: "Pre-paddle",
+                tempTargetDate: now.addingTimeInterval(-1800),
+                tempTargetDuration: 90,
+                tempTargetTarget: 140,
+                // The order on Bryan's phone: glucose with its change, IOB, COB, updated.
+                widgetItems: [.currentGlucose, .iob, .cob, .updatedLabel],
+                minForecast: lines ? [] : middle.enumerated().map { $0.element - $0.offset * 2 },
+                maxForecast: lines ? [] : middle.enumerated().map { $0.element + $0.offset * 3 },
+                forecastLines: lines ? [
+                    .init(type: "iob", values: middle.enumerated().map { $0.element - $0.offset * 2 }),
+                    .init(type: "cob", values: middle.enumerated().map { $0.element + $0.offset * 2 }),
+                    .init(type: "uam", values: middle.enumerated().map { $0.element + $0.offset }),
+                    .init(type: "zt", values: middle.enumerated().map { $0.element - $0.offset * 3 })
+                ] : [],
+                forecastDisplayType: lines ? "lines" : "cone"
+            )
+            return LiveActivityAttributes.ContentState(
+                unit: "mg/dL",
+                bg: "\(newest + step)",
+                direction: name == "high" ? "↑↑" : (name == "low" ? "↘︎" : "→"),
+                change: name == "high" ? "+12" : (name == "low" ? "-7" : "+1"),
+                date: now.addingTimeInterval(-180),
+                highGlucose: 180,
+                lowGlucose: 70,
+                target: 100,
+                glucoseColorScheme: "staticColor",
+                useDetailedViewIOS: detailed && name != "simple",
+                useDetailedViewWatchOS: false,
+                detailedViewState: detail,
+                isInitialState: false,
+                offworld: offworld ? true : nil,
+                // `-BaysylLivePod 90`: a pod that reaches 72 hours in 90 minutes.
+                podExpiresAt: value(after: "-BaysylLivePod").flatMap(Double.init).map { now.addingTimeInterval($0 * 60) }
+            )
+        }
+
+        /// `-BaysylLiveActivity on|off`: a real Live Activity with made-up content, so the lock screen and the
+        /// Dynamic Island can be photographed with the theme on and off, and the extension's cost measured.
+        static func startSampleLiveActivityIfAsked() {
+            guard let mode = value(after: "-BaysylLiveActivity") else { return }
+            let offworld = mode == "on"
+            let updates = Int(value(after: "-BaysylLiveUpdates") ?? "") ?? 0
+            Task { @MainActor in
+                for activity in Activity<LiveActivityAttributes>.activities {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                do {
+                    let activity = try Activity.request(
+                        attributes: LiveActivityAttributes(startDate: Date()),
+                        content: ActivityContent(
+                            state: liveState(offworld: offworld),
+                            staleDate: Date().addingTimeInterval(3600)
+                        ),
+                        pushType: nil
+                    )
+                    print("BaysylDebug: sample Live Activity \(activity.id), offworld \(offworld)")
+                    // Keeps the updates going for about half a minute after the app is sent to the background
+                    // (the activity is only drawn, and so only costs the extension anything, when it is on show).
+                    let background = UIApplication.shared.beginBackgroundTask(withName: "BaysylDebug live updates")
+                    defer { UIApplication.shared.endBackgroundTask(background) }
+                    for step in 0 ..< updates {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        await activity.update(ActivityContent(
+                            state: liveState(offworld: offworld, step: step % 5 + 1),
+                            staleDate: Date().addingTimeInterval(3600)
+                        ))
+                    }
+                    print("BaysylDebug: sent \(updates) updates")
+                } catch {
+                    print("BaysylDebug: sample Live Activity failed: \(error)")
+                }
+            }
+        }
+    }
+
+    /// The Off-world Live Activity views on a mock lock screen and a mock Dynamic Island. The views are the
+    /// ones the widget extension draws; the surfaces around them (card shape, island) are stand-ins.
+    private struct BaysylLivePreview: View {
+        private func card(_ name: String, stale: Bool = false, detailed: Bool = true) -> some View {
+            let state = BaysylDebug.liveState(name, detailed: detailed)
+            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            return Group {
+                if state.useDetailedViewIOS {
+                    OffworldLiveDetailedView(state: state, isStale: stale, numberColor: OffworldLive.numberColor(state))
+                } else {
+                    OffworldLiveSimpleView(state: state, isStale: stale, numberColor: OffworldLive.numberColor(state))
+                }
+            }
+            .modifier(OffworldLiveSurface(state: state, shape: shape))
+            .clipShape(shape)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        private func island(_ name: String) -> some View {
+            let state = BaysylDebug.liveState(name)
+            let color = OffworldLive.numberColor(state)
+            return VStack(spacing: 10) {
+                // Expanded.
+                VStack(spacing: 6) {
+                    HStack {
+                        OffworldLiveIsland.ExpandedLeading(state: state, isStale: false, numberColor: color)
+                        Spacer()
+                        OffworldLiveIsland.ExpandedCenter(state: state, isStale: false)
+                        Spacer()
+                        OffworldLiveIsland.ExpandedTrailing(state: state, isStale: false)
+                    }
+                    OffworldLiveChart(state: state).frame(height: 84)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(RoundedRectangle(cornerRadius: 42, style: .continuous).fill(Color.black))
+                // Compact, around the camera.
+                HStack(spacing: 0) {
+                    OffworldLiveIsland.CompactLeading(state: state, isStale: false, numberColor: color)
+                    Spacer().frame(width: 122)
+                    OffworldLiveIsland.CompactTrailing(state: state, isStale: false)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 37)
+                .background(Capsule().fill(Color.black))
+            }
+        }
+
+        var body: some View {
+            let one = BaysylDebug.value(after: "-BaysylLiveCase")
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let one {
+                        card(one, stale: one == "stale")
+                        island(one)
+                    } else {
+                        card("range")
+                        card("high")
+                        card("low")
+                        card("lines", stale: true)
+                        card("range", detailed: false)
+                        island("range")
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 20)
+            }
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 0.76, green: 0.66, blue: 0.46), Color(red: 0.50, green: 0.44, blue: 0.33)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            )
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    /// The glucose widgets in stand-in containers, theme on first, then theme off. Made-up values.
+    private struct BaysylWidgetPreview: View {
+        private func display(themed: Bool, glucose: Int = 146) -> TrioWidgetDisplay {
+            let now = Date()
+            let state = BaysylDebug.liveState(glucose >= 180 ? "high" : (glucose <= 70 ? "low" : "range"), now: now)
+            let recent = state.detailedViewState.chart.suffix(36).map {
+                TrioWidgetSnapshot.Point(date: $0.date, mgdL: Int(OffworldLive.double($0.value)))
+            }
+            return TrioWidgetDisplay(
+                snapshot: TrioWidgetSnapshot(
+                    glucose: state.bg,
+                    glucoseMgdL: glucose,
+                    unit: "mg/dL",
+                    direction: state.direction,
+                    delta: state.change,
+                    readingDate: now.addingTimeInterval(-120),
+                    low: 70,
+                    high: 180,
+                    offworld: themed,
+                    iob: "2.5 U",
+                    cob: "14 g",
+                    recent: recent
+                ),
+                at: now
+            )
+        }
+
+        private func widget(_ family: WidgetFamily, themed: Bool, glucose: Int = 146) -> some View {
+            let display = display(themed: themed, glucose: glucose)
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            let size: CGSize = family == .systemMedium ? CGSize(width: 338, height: 158) : CGSize(width: 158, height: 158)
+            return TrioGlucoseWidgetContent(display: display, family: family, now: Date())
+                .padding(16)
+                .frame(width: size.width, height: size.height)
+                .background(TrioGlucoseWidgetBackground(display: display, family: family))
+                .containerShape(shape)
+                .clipShape(shape)
+                .environment(\.colorScheme, .dark)
+        }
+
+        private func accessory(_ family: WidgetFamily, themed: Bool) -> some View {
+            TrioGlucoseWidgetContent(display: display(themed: themed), family: family, now: Date())
+                .frame(width: family == .accessoryCircular ? 72 : 160, height: 72)
+                .foregroundStyle(.white)
+        }
+
+        var body: some View {
+            ScrollView {
+                VStack(spacing: 14) {
+                    widget(.systemMedium, themed: true)
+                    HStack(spacing: 14) {
+                        widget(.systemSmall, themed: true)
+                        widget(.systemSmall, themed: true, glucose: 62)
+                    }
+                    HStack(spacing: 14) {
+                        accessory(.accessoryRectangular, themed: true)
+                        accessory(.accessoryCircular, themed: true)
+                    }
+                    Divider()
+                    widget(.systemMedium, themed: false)
+                    HStack(spacing: 14) {
+                        widget(.systemSmall, themed: false)
+                        accessory(.accessoryRectangular, themed: false)
+                    }
+                }
+                .padding(.vertical, 20)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Color(red: 0.42, green: 0.38, blue: 0.30).ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
     private struct BaysylDebugScreen: ViewModifier {
         let appState: AppState
         @State private var shown = BaysylDebug.screen
 
         func body(content: Content) -> some View {
-            content.fullScreenCover(isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil } })) {
-                NavigationStack {
-                    switch shown {
-                    case "recs":
-                        BaysylRecsView()
-                    case "systems":
-                        // The sample brief alone, scrolled to its last section (the Systems card).
-                        ScrollViewReader { proxy in
-                            List {
-                                BaysylBriefSections(brief: BaysylDebug.sampleBrief)
-                                Color.clear.frame(height: 1).id("end")
-                            }
-                            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
-                        }
-                    case "speech":
-                        ScrollViewReader { proxy in
-                            List {
-                                BaysylAddOnsSettingsSection()
-                                Color.clear.frame(height: 1).id("end")
-                            }
-                            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
-                        }
-                    default:
-                        List { BaysylAddOnsSettingsSection() }
+            content
+                .onAppear {
+                    BaysylDebug.startSampleLiveActivityIfAsked()
+                    if BaysylDebug.arguments.contains(where: { $0.hasPrefix("-Baysyl") }) {
+                        // The branch warning is an alert on the same root view; while it is up the cover cannot open.
+                        DevelopmentBranchAlerter.shared.acknowledge()
+                        DevelopmentBranchAlerter.shared.isPresented = false
                     }
                 }
-                .environment(appState)
-            }
+                .fullScreenCover(isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil } })) {
+                    NavigationStack {
+                        switch shown {
+                        case "live":
+                            BaysylLivePreview()
+                        case "widgets":
+                            BaysylWidgetPreview()
+                        case "recs":
+                            BaysylRecsView()
+                        case "systems":
+                            // The sample brief alone, scrolled to its last section (the Systems card).
+                            ScrollViewReader { proxy in
+                                List {
+                                    BaysylBriefSections(brief: BaysylDebug.sampleBrief)
+                                    Color.clear.frame(height: 1).id("end")
+                                }
+                                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                            }
+                        case "speech":
+                            ScrollViewReader { proxy in
+                                List {
+                                    BaysylAddOnsSettingsSection()
+                                    Color.clear.frame(height: 1).id("end")
+                                }
+                                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                            }
+                        default:
+                            List { BaysylAddOnsSettingsSection() }
+                        }
+                    }
+                    .environment(appState)
+                }
         }
     }
 #endif

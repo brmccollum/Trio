@@ -36,6 +36,10 @@ struct LiveActivityAttributes: ActivityAttributes {
         /// Optional with a nil default so states written by a build without it still decode,
         /// and nil or false always means the stock look.
         var offworld: Bool? = nil
+
+        /// Display only: when the Omnipod on the body reaches 72 hours, so the themed chart can mark it and
+        /// show a reminder in the last two hours. Nil for other pumps, no pod, or a state from an older build.
+        var podExpiresAt: Date? = nil
     }
 
     struct ContentAdditionalState: Codable, Hashable {

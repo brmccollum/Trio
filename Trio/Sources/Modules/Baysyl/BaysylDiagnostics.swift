@@ -160,7 +160,10 @@ enum BaysylDiagnosticSummary {
             ("osVersion", "os")
         ]
         for (key, name) in numbered {
-            if let value = text(meta[key]) { parts.append("\(name) \(value)") }
+            // Nightscout strips anything that looks like an HTML tag from a Note. A termination reason often reads
+            // "<RBSTerminateContext| ... >", and on Nov 28 2026 the whole reason (and the first frames after it) was
+            // eaten that way. Angle brackets become round ones before upload.
+            if let value = text(meta[key]) { parts.append("\(name) \(noteSafe(value))") }
         }
         if let objc = meta["objectiveCexceptionReason"] as? [String: Any] {
             // The exception's name and class only; its message can carry values and stays in the saved file.
@@ -172,6 +175,11 @@ enum BaysylDiagnosticSummary {
             parts.append(stack)
         }
         return parts.joined(separator: "; ")
+    }
+
+    /// Text that survives Nightscout's Note sanitising: no angle brackets.
+    static func noteSafe(_ text: String) -> String {
+        text.replacingOccurrences(of: "<", with: "(").replacingOccurrences(of: ">", with: ")")
     }
 
     /// "app" when the report names the app's own bundle, "extension <name>" for one of its extensions (the part

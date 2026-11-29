@@ -1,5 +1,6 @@
 import Charts
 import CoreData
+import OmnipodKit
 import SwiftUI
 
 let calendar = Calendar.current
@@ -136,6 +137,12 @@ struct MainChartView: View {
                     .frame(width: viewportWidth, height: basalHeight + mainHeight + cobIobHeight, alignment: .topLeading)
                     .allowsHitTesting(false)
             }
+
+            // Pod change, 72 hours and hard stop, when their times are in view. Pure overlay: at most
+            // three rules, positioned like the selection; the canvas is never re-laid for it.
+            podMarkersOverlay
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
 
             nowOffscreenGradient
 
@@ -1105,3 +1112,81 @@ extension MainChartCanvas: Equatable {
 }
 
 extension StaticYAxisChart: Equatable {}
+
+// MARK: - Pod markers (display only)
+
+extension Home.StateModel {
+    /// The 72-hour mark of the Omnipod on the body, or nil for any other pump and when there is no pod.
+    /// The same value the Home header already shows; read only.
+    var podExpiryForChart: Date? {
+        #if DEBUG && targetEnvironment(simulator)
+            // Screenshot aid: `-BaysylPodExpires 90` pretends a pod reaches 72 hours in 90 minutes.
+            if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-BaysylPodExpires"),
+               index + 1 < ProcessInfo.processInfo.arguments.count,
+               let minutes = Double(ProcessInfo.processInfo.arguments[index + 1])
+            {
+                return Self.debugLaunch.addingTimeInterval(minutes * 60)
+            }
+        #endif
+        // The expiry is only ever set after the model is wired up, so checking it first keeps this safe
+        // to read from a view that draws before then (`provider` and its services are nil until that point).
+        guard let expires = pumpExpiresAtDate,
+              let provider = provider as Home.Provider?,
+              let deviceManager = provider.deviceManager as DeviceDataManager?,
+              deviceManager.pumpManager is OmniPumpManager
+        else { return nil }
+        return expires
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+        private static let debugLaunch = Date()
+    #endif
+}
+
+extension MainChartView {
+    /// A dashed rule down the glucose pane with a small tag at its top, one per pod time in view.
+    /// Off-world: brass, amber or red with a cut-corner tag. Stock: a quiet grey rule and caption.
+    @ViewBuilder private var podMarkersOverlay: some View {
+        let markers = PodTimeline.markers(
+            expiresAt: state.podExpiryForChart,
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds)
+        )
+        let themed = OffworldTheme.isEnabled
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(markers.enumerated()), id: \.offset) { _, marker in
+                let x = CGFloat(marker.fraction) * viewportWidth
+                let tint: Color = themed ? OffworldLive.podColor(marker.kind) : Color.secondary
+                Path { path in
+                    path.move(to: CGPoint(x: x, y: basalHeight))
+                    path.addLine(to: CGPoint(x: x, y: basalHeight + mainHeight))
+                }
+                .stroke(tint.opacity(themed ? 0.9 : 0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+
+                Group {
+                    if themed {
+                        Text(verbatim: marker.kind.label)
+                            .font(.system(size: 9, weight: .bold).width(.expanded))
+                            .foregroundStyle(OffworldLive.background)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(OffworldLiveCutShape(cut: 4).fill(tint))
+                    } else {
+                        Text(verbatim: marker.kind.label)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color(.systemBackground).opacity(0.75)))
+                    }
+                }
+                .fixedSize()
+                // Kept inside the viewport: the tag sits to the left of a rule near the right edge.
+                .position(
+                    x: min(max(x + (x > viewportWidth - 110 ? -48 : 48), 50), viewportWidth - 50),
+                    y: basalHeight + 12
+                )
+            }
+        }
+    }
+}

@@ -1,7 +1,5 @@
 import ActivityKit
-import CoreText
 import SwiftUI
-import UIKit
 import WidgetKit
 
 /// Optional "Off-world" look for the Live Activity. Appearance only.
@@ -9,49 +7,33 @@ import WidgetKit
 /// The widget extension shares no storage with the app, so the theme flag arrives in the activity's
 /// content state (`ContentState.offworld`). Nil or false means every view draws exactly as stock.
 ///
-/// The hex values are copied from `OffworldTheme.Swatch` in the app target (which cannot be compiled
-/// into the extension, it depends on app-only code). Keep the two in sync.
+/// The colours, the type and the themed views themselves live in `OffworldLiveViews.swift`, which is
+/// compiled into the app as well (for its simulator preview). This file is the extension's side: the
+/// flag, the rule for the number's colour, and the ActivityKit surface.
 enum LiveActivityOffworld {
     static func isOn(_ state: LiveActivityAttributes.ContentState) -> Bool {
         state.offworld == true
     }
 
-    // MARK: - Palette (mirrors OffworldTheme.Swatch)
+    // MARK: - Palette (one set of values, in `OffworldLive`, shared with the app's preview)
 
-    static let background = color(0x06080C)
-    static let backgroundLift = color(0x0A0F15)
-    static let panel = color(0x0C1218)
-    static let gold = color(0xD9B45A)
-    static let silver = color(0xD6DCE2)
-    static let brass = color(0x6B5326)
-    static let ink = color(0xF4E7C6)
-    static let muted = color(0xA8946A)
-    static let amber = color(0xFFB000)
-    static let mint = color(0x7DFFB2)
-    static let violet = color(0xD07BFF)
-    static let carbGold = color(0xFFC23A)
-    static let magenta = color(0xFF3DF0)
+    static let background = OffworldLive.background
+    static let backgroundLift = OffworldLive.backgroundLift
+    static let panel = OffworldLive.panel
+    static let gold = OffworldLive.gold
+    static let silver = OffworldLive.silver
+    static let brass = OffworldLive.brass
+    static let ink = OffworldLive.ink
+    static let muted = OffworldLive.muted
+    static let amber = OffworldLive.amber
+    static let violet = OffworldLive.violet
+    static let carbGold = OffworldLive.carbGold
+    static let chrome = OffworldLive.chrome
 
-    /// In-range glucose colour for the Live Activity.
-    static let inRange = mint
+    /// In-range glucose colour: cyan, as on the phone's Home screen and the watch.
+    static let inRange = OffworldLive.cyan
 
-    private static func color(_ hex: UInt32) -> Color {
-        Color(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: 1
-        )
-    }
-
-    static var frameStroke: LinearGradient {
-        LinearGradient(
-            colors: [gold, brass, silver, brass, gold],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
+    static var frameStroke: LinearGradient { OffworldLive.frameStroke }
 
     // MARK: - Glucose band
 
@@ -70,13 +52,13 @@ enum LiveActivityOffworld {
 
     /// Band of the current reading against the user's own low and high, or nil when there is no number.
     static func band(_ state: LiveActivityAttributes.ContentState) -> Band? {
-        guard let value = Decimal(string: state.bg) else { return nil }
-        let isMgdL = state.unit == "mg/dL"
-        return band(
-            value: value,
-            low: isMgdL ? state.lowGlucose : state.lowGlucose.asMmolL,
-            high: isMgdL ? state.highGlucose : state.highGlucose.asMmolL
-        )
+        // One rule, shared with the themed views (it also knows that "--" is not a number).
+        switch OffworldLive.band(state) {
+        case .low: return .low
+        case .inRange: return .inRange
+        case .high: return .high
+        case nil: return nil
+        }
     }
 
     static func isLow(_ state: LiveActivityAttributes.ContentState) -> Bool {
@@ -122,23 +104,9 @@ enum LiveActivityOffworld {
 
     // MARK: - Font
 
-    /// Orbitron (SIL Open Font License 1.1), bundled in the extension and listed under UIAppFonts.
-    /// Also registered here in case the plist entry was not picked up.
-    private static let orbitronAvailable: Bool = {
-        let family = "Orbitron"
-        if UIFont.fontNames(forFamilyName: family).isEmpty,
-           let url = Bundle.main.url(forResource: "Orbitron-Variable", withExtension: "ttf")
-        {
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-        }
-        return !UIFont.fontNames(forFamilyName: family).isEmpty
-    }()
-
     /// The big-number face: Orbitron Black, or SF Expanded Black when the font could not be loaded.
     static func display(size: CGFloat) -> Font {
-        orbitronAvailable
-            ? Font.custom("Orbitron", fixedSize: size).weight(.black)
-            : Font.system(size: size, weight: .black).width(.expanded)
+        OffworldLive.display(size: size)
     }
 }
 
@@ -175,37 +143,17 @@ struct LiveActivityOffworldLowTag: View {
     }
 }
 
-/// Lock-screen surface for the themed Live Activity: near-black fill and a metal frame that
-/// turns solid red while the reading is low.
+/// Lock-screen surface for the themed Live Activity: the shared near-black fill and brass frame
+/// (red while the reading is low), plus the ActivityKit tints.
 struct LiveActivityOffworldSurface: ViewModifier {
     let state: LiveActivityAttributes.ContentState
     let isWatchOS: Bool
 
     func body(content: Content) -> some View {
-        let low = LiveActivityOffworld.isLow(state)
         content
-            .padding(.all, isWatchOS ? 10 : 14)
-            .frame(minHeight: 0, maxHeight: .infinity)
+            .modifier(OffworldLiveSurface(state: state, shape: ContainerRelativeShape(), padding: isWatchOS ? 10 : 12))
             .privacySensitive()
-            .foregroundStyle(LiveActivityOffworld.ink)
-            .background(
-                LinearGradient(
-                    colors: [LiveActivityOffworld.backgroundLift, LiveActivityOffworld.background],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .overlay(
-                ContainerRelativeShape()
-                    .strokeBorder(
-                        low ? AnyShapeStyle(Color.staticLow) : AnyShapeStyle(LiveActivityOffworld.frameStroke),
-                        lineWidth: low ? 2.5 : 1.5
-                    )
-                    .allowsHitTesting(false)
-            )
             .activityBackgroundTint(LiveActivityOffworld.background)
             .activitySystemActionForegroundColor(LiveActivityOffworld.ink)
-            // Primary and secondary text must read as light on the dark surface in either system appearance.
-            .environment(\.colorScheme, .dark)
     }
 }

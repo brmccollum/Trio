@@ -323,3 +323,25 @@ jobs:
           if codesign -d --entitlements :- "$APP"/PlugIns/*.appex 2>/dev/null | grep -q "application-groups"; then echo "widget app group: yes"; else echo "widget app group: no"; fi
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" | sed 's/^/build number: /'
           rm -rf ipacheck
+
+      # Personal build: keep this build's crash symbols in the owner's PRIVATE repo (never as a run artifact here),
+      # so a crash report's "Trio+offset" frames can be turned into file and line. Never fails the build.
+      - name: Keep crash symbols privately (optional)
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          SYMBOL_REPO: ${{ github.repository_owner }}/trio-bryan
+        run: |
+          DSYM=$(ls artifacts/*.dSYM.zip *.dSYM.zip 2>/dev/null | head -1)
+          IPA=$(ls artifacts/*.ipa Trio.ipa 2>/dev/null | head -1)
+          if [ -z "$DSYM" ] || [ -z "$IPA" ]; then echo "crash symbols kept: no (nothing to keep)"; exit 0; fi
+          BUILD=$(unzip -p "$IPA" 'Payload/*.app/Info.plist' | plutil -extract CFBundleVersion raw -o - - 2>/dev/null || echo unknown)
+          TAG="symbols-build-$BUILD"
+          cp "$DSYM" "Trio-$BUILD-${GITHUB_SHA:0:9}.dSYM.zip"
+          if gh release create "$TAG" "Trio-$BUILD-${GITHUB_SHA:0:9}.dSYM.zip" -R "$SYMBOL_REPO" --title "$TAG" --notes "Crash symbols, commit $GITHUB_SHA" >/dev/null 2>&1 \
+             || gh release upload "$TAG" "Trio-$BUILD-${GITHUB_SHA:0:9}.dSYM.zip" -R "$SYMBOL_REPO" --clobber >/dev/null 2>&1; then
+            echo "crash symbols kept: yes (build $BUILD)"
+          else
+            echo "crash symbols kept: no (upload refused)"
+          fi

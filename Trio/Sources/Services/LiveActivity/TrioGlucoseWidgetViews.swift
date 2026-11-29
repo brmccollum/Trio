@@ -3,6 +3,9 @@ import WidgetKit
 
 // Views of the glucose widget. They take a `TrioWidgetDisplay` (already decided: fresh, aging,
 // expired or no snapshot) and the family, so the same code draws in WidgetKit and in a test render.
+//
+// Shared by the app target and the widget extension (LiveActivityExtension): the extension draws the
+// widgets; the app compiles the file so its simulator-only preview screen (`BaysylDebug`) can show them.
 
 // MARK: - Text and colour helpers
 
@@ -54,7 +57,7 @@ extension TrioWidgetTone {
         case .stockHigh: return Color.staticHigh
         case .themedInRange: return Color(trioWidgetHex: Self.themedInRangeHex)
         case .themedHigh: return Color(trioWidgetHex: Self.themedHighHex)
-        case .dimmed: return themed ? LiveActivityOffworld.muted : Color.secondary
+        case .dimmed: return themed ? OffworldLive.muted : Color.secondary
         }
     }
 }
@@ -79,12 +82,12 @@ private struct TrioWidgetStyle {
     var numberColor: Color { display.tone.color(themed: themed) }
     /// An aging number is drawn faint; the age beside it is what stays loud.
     var numberOpacity: Double { display.freshness == .aging ? 0.5 : 1 }
-    var label: AnyShapeStyle { themed ? AnyShapeStyle(LiveActivityOffworld.muted) : AnyShapeStyle(.secondary) }
-    var value: AnyShapeStyle { themed ? AnyShapeStyle(LiveActivityOffworld.ink) : AnyShapeStyle(.primary) }
-    var warning: Color { themed ? LiveActivityOffworld.amber : Color.orange }
+    var label: AnyShapeStyle { themed ? AnyShapeStyle(OffworldLive.muted) : AnyShapeStyle(.secondary) }
+    var value: AnyShapeStyle { themed ? AnyShapeStyle(OffworldLive.ink) : AnyShapeStyle(.primary) }
+    var warning: Color { themed ? OffworldLive.amber : Color.orange }
 
     func numberFont(_ size: CGFloat) -> Font {
-        themed ? LiveActivityOffworld.display(size: size) : .system(size: size, weight: .bold, design: .rounded)
+        themed ? OffworldLive.display(size: size) : .system(size: size, weight: .bold, design: .rounded)
     }
 
     func captionFont(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
@@ -130,12 +133,18 @@ struct TrioGlucoseWidgetContent: View {
 
     @ViewBuilder private func arrow(size: CGFloat) -> some View {
         if let direction = display.direction {
-            Text(verbatim: direction)
-                .font(.system(size: size, weight: .bold))
-                .foregroundStyle(style.numberColor)
-                .opacity(style.numberOpacity)
-                .lineLimit(1)
-                .fixedSize()
+            if style.themed {
+                // Off-world: the same arrowheads as the Live Activity and the watch's pointer.
+                OffworldLiveTrend(direction: direction, color: style.numberColor, size: size * 0.6)
+                    .opacity(style.numberOpacity)
+            } else {
+                Text(verbatim: direction)
+                    .font(.system(size: size, weight: .bold))
+                    .foregroundStyle(style.numberColor)
+                    .opacity(style.numberOpacity)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
     }
 
@@ -251,8 +260,8 @@ struct TrioGlucoseWidgetContent: View {
                 }
                 if display.iob != nil || display.cob != nil {
                     HStack(spacing: 10) {
-                        if let iob = display.iob { reading("IOB", iob) }
-                        if let cob = display.cob { reading("COB", cob) }
+                        if let iob = display.iob { reading("IOB", iob, symbol: "syringe.fill", tint: OffworldLive.violet) }
+                        if let cob = display.cob { reading("COB", cob, symbol: "fork.knife", tint: OffworldLive.carbGold) }
                         Spacer(minLength: 0)
                     }
                 }
@@ -261,14 +270,23 @@ struct TrioGlucoseWidgetContent: View {
         }
     }
 
-    private func reading(_ name: String, _ value: String) -> some View {
+    /// Off-world: violet insulin and gold carbs, each with its small glyph, as on the watch. Stock: plain.
+    private func reading(_ name: String, _ value: String, symbol: String, tint: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(verbatim: name)
-                .font(style.captionFont(10, weight: .bold))
-                .foregroundStyle(style.label)
+            if style.themed {
+                // The glyph stands for the label, as on the watch (the two together do not fit beside the trace).
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(tint)
+                    .accessibilityLabel(Text(verbatim: name))
+            } else {
+                Text(verbatim: name)
+                    .font(style.captionFont(10, weight: .bold))
+                    .foregroundStyle(style.label)
+            }
             Text(verbatim: value)
                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(style.value)
+                .foregroundStyle(style.themed ? AnyShapeStyle(tint) : style.value)
         }
         .lineLimit(1)
     }
@@ -277,7 +295,7 @@ struct TrioGlucoseWidgetContent: View {
 
     private var accessoryNumberFont: (CGFloat) -> Font {
         { size in
-            style.themed ? LiveActivityOffworld.display(size: size) : .system(size: size, weight: .bold, design: .rounded)
+            style.themed ? OffworldLive.display(size: size) : .system(size: size, weight: .bold, design: .rounded)
         }
     }
 
@@ -399,9 +417,55 @@ private struct TrioWidgetTightLabelStyle: LabelStyle {
 
 // MARK: - Sparkline
 
-/// About three hours of readings ending at the latest one, over a band from the user's low to high.
+/// About three hours of readings ending at the latest one.
+///
+/// Stock: dots over a band from the user's low to high. Off-world: the glowing line coloured by range with
+/// the amber high and red low hairlines, as on the watch and the Live Activity.
+/// Either way the drawing is a fixed handful of paths, not one view per reading: WidgetKit draws every
+/// timeline entry ahead of time (up to 31 per reload), so each view here is paid for many times over.
 struct TrioWidgetSparkline: View {
     let display: TrioWidgetDisplay
+
+    private static func band(_ band: TrioLiveChart.Band) -> TrioWidgetBand {
+        switch band {
+        case .low: return .low
+        case .inRange: return .inRange
+        case .high: return .high
+        }
+    }
+
+    private static func dots(_ points: [CGPoint], diameter: CGFloat) -> Path {
+        var path = Path()
+        for point in points {
+            path.addEllipse(in: CGRect(
+                x: point.x - diameter / 2,
+                y: point.y - diameter / 2,
+                width: diameter,
+                height: diameter
+            ))
+        }
+        return path
+    }
+
+    private static func horizontal(_ y: CGFloat, width: CGFloat) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: y))
+        path.addLine(to: CGPoint(x: width, y: y))
+        return path
+    }
+
+    private static func fade(_ color: Color) -> LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: color.opacity(0), location: 0),
+                .init(color: color, location: 0.15),
+                .init(color: color, location: 0.85),
+                .init(color: color.opacity(0), location: 1)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -418,37 +482,79 @@ struct TrioWidgetSparkline: View {
             let y: (Double) -> CGFloat = { value in
                 size.height - CGFloat((value - floor) / (ceiling - floor)) * size.height
             }
+            let place: (TrioWidgetSnapshot.Point) -> CGPoint = { CGPoint(x: x($0.date), y: y(Double($0.mgdL))) }
             let themed = display.themed
-            let rangeColor = TrioWidgetTone.of(band: .inRange, themed: themed, freshness: .fresh).color(themed: themed)
-            let lineColor: Color = themed ? LiveActivityOffworld.silver : .secondary
+            let color: (TrioWidgetBand) -> Color = {
+                TrioWidgetTone.of(band: $0, themed: themed, freshness: .fresh).color(themed: themed)
+            }
+            let bands: [TrioWidgetBand] = [.inRange, .high, .low]
 
             ZStack(alignment: .topLeading) {
-                // Range band, low to high.
-                Rectangle()
-                    .fill(rangeColor.opacity(themed ? 0.10 : 0.14))
-                    .frame(width: size.width, height: max(0, y(display.low) - y(display.high)))
-                    .offset(y: y(display.high))
-                ForEach([display.low, display.high], id: \.self) { edge in
+                if themed {
+                    // Thresholds: a hairline with a soft halo, fading toward both edges.
+                    ForEach([(display.high, OffworldLive.amber), (display.low, OffworldLive.low)], id: \.0) { edge, tint in
+                        let line = Self.horizontal(y(edge), width: size.width)
+                        line.stroke(Self.fade(tint).opacity(0.28), lineWidth: 4)
+                        line.stroke(Self.fade(tint), lineWidth: 0.75)
+                    }
+                    // The trace: one halo and one line per band colour.
+                    let split = TrioLiveChart.runs(
+                        points.map { TrioLiveChart.Reading(date: $0.date, mgdL: Double($0.mgdL)) },
+                        low: display.low,
+                        high: display.high
+                    )
+                    ForEach(bands, id: \.self) { band in
+                        let runs = split.runs.filter { Self.band($0.band) == band }
+                        if !runs.isEmpty {
+                            let path = Path { path in
+                                for run in runs {
+                                    path.addLines(run.points.map { CGPoint(x: x($0.date), y: y($0.mgdL)) })
+                                }
+                            }
+                            path.stroke(
+                                color(band).opacity(0.18),
+                                style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)
+                            )
+                            path.stroke(color(band), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        }
+                        let lone = split.dots.filter {
+                            TrioWidgetBand.of(mgdL: Int($0.mgdL), low: display.low, high: display.high) == band
+                        }
+                        if !lone.isEmpty {
+                            Self.dots(lone.map { CGPoint(x: x($0.date), y: y($0.mgdL)) }, diameter: 3.5).fill(color(band))
+                        }
+                    }
+                } else {
+                    // Range band, low to high.
+                    Rectangle()
+                        .fill(color(.inRange).opacity(0.14))
+                        .frame(width: size.width, height: max(0, y(display.low) - y(display.high)))
+                        .offset(y: y(display.high))
                     Path { path in
-                        path.move(to: CGPoint(x: 0, y: y(edge)))
-                        path.addLine(to: CGPoint(x: size.width, y: y(edge)))
+                        for edge in [display.low, display.high] {
+                            path.move(to: CGPoint(x: 0, y: y(edge)))
+                            path.addLine(to: CGPoint(x: size.width, y: y(edge)))
+                        }
                     }
-                    .stroke(rangeColor.opacity(0.45), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
-                }
-                Path { path in
-                    for (index, point) in points.enumerated() {
-                        let position = CGPoint(x: x(point.date), y: y(Double(point.mgdL)))
-                        if index == 0 { path.move(to: position) } else { path.addLine(to: position) }
+                    .stroke(color(.inRange).opacity(0.45), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
+                    Path { path in path.addLines(points.map(place)) }
+                        .stroke(Color.secondary.opacity(0.55), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+                    ForEach(bands, id: \.self) { band in
+                        let inBand = points.dropLast().filter {
+                            TrioWidgetBand.of(mgdL: $0.mgdL, low: display.low, high: display.high) == band
+                        }
+                        if !inBand.isEmpty {
+                            Self.dots(inBand.map(place), diameter: 3.2).fill(color(band))
+                        }
                     }
                 }
-                .stroke(lineColor.opacity(0.55), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
-                ForEach(Array(points.enumerated()), id: \.offset) { index, point in
-                    let band = TrioWidgetBand.of(mgdL: point.mgdL, low: display.low, high: display.high)
-                    let isLast = index == points.count - 1
-                    Circle()
-                        .fill(TrioWidgetTone.of(band: band, themed: themed, freshness: .fresh).color(themed: themed))
-                        .frame(width: isLast ? 6 : 3.2, height: isLast ? 6 : 3.2)
-                        .position(x: x(point.date), y: y(Double(point.mgdL)))
+                // The newest reading.
+                if let last = points.last {
+                    let tint = color(TrioWidgetBand.of(mgdL: last.mgdL, low: display.low, high: display.high))
+                    if themed {
+                        Self.dots([place(last)], diameter: 13).fill(tint.opacity(0.28))
+                    }
+                    Self.dots([place(last)], diameter: themed ? 7 : 6).fill(tint)
                 }
             }
         }
@@ -475,14 +581,14 @@ struct TrioGlucoseWidgetBackground: View {
         default:
             if display.themed {
                 LinearGradient(
-                    colors: [LiveActivityOffworld.backgroundLift, LiveActivityOffworld.background],
+                    colors: [OffworldLive.backgroundLift, OffworldLive.background],
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 .overlay(
                     ContainerRelativeShape()
                         .strokeBorder(
-                            display.isLow ? AnyShapeStyle(Color.staticLow) : AnyShapeStyle(LiveActivityOffworld.frameStroke),
+                            display.isLow ? AnyShapeStyle(Color.staticLow) : AnyShapeStyle(OffworldLive.frameStroke),
                             lineWidth: display.isLow ? 3 : 2
                         )
                 )

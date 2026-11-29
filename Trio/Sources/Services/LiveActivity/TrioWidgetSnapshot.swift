@@ -175,14 +175,14 @@ enum TrioWidgetTone: Equatable {
     /// Stock static-scheme green and purple (theme off).
     case stockInRange
     case stockHigh
-    /// Off-world mint and amber (theme on).
+    /// Off-world cyan and amber (theme on), as on the phone's Home screen, the watch and the Live Activity.
     case themedInRange
     case themedHigh
     /// Dimmed, band-less: an aging reading, or no number at all.
     case dimmed
 
-    /// Off-world values as 0xRRGGBB; must equal `OffworldTheme.Swatch.mint` and `.amber` (tested).
-    static let themedInRangeHex: UInt32 = 0x7DFFB2
+    /// Off-world values as 0xRRGGBB; must equal `OffworldTheme.Swatch.cyan` and `.amber` (tested).
+    static let themedInRangeHex: UInt32 = 0x2EF2FF
     static let themedHighHex: UInt32 = 0xFFB000
 
     static func of(band: TrioWidgetBand?, themed: Bool, freshness: TrioWidgetFreshness) -> TrioWidgetTone {

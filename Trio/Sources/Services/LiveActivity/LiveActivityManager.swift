@@ -71,6 +71,9 @@ final class LiveActivityData: ObservableObject {
 
     private var data = LiveActivityData()
 
+    /// Holds back a push whose content equals what the activity already shows. Display only. Main actor.
+    private var pushGate = LiveActivityPushGate()
+
     /// A dispatch queue for handling Core Data change notifications.
     private let queue = DispatchQueue(label: "LiveActivityBridge.queue", qos: .userInitiated)
     private var coreDataPublisher: AnyPublisher<Set<NSManagedObjectID>, Never>?
@@ -280,6 +283,10 @@ final class LiveActivityData: ObservableObject {
                 )
                 // Before the update, check if currentActivity is still valid
                 if let stillCurrent = self.currentActivity, stillCurrent.activity.id == currentActivity.activity.id {
+                    guard pushGate.shouldPush(state, activityID: stillCurrent.activity.id) else {
+                        // Same content as the activity already shows: nothing for the extension to redraw.
+                        return
+                    }
                     debug(.default, "[LiveActivityManager] Updating current activity: \(stillCurrent.activity.id)")
                     await stillCurrent.activity.update(content)
                 } else {
@@ -344,6 +351,7 @@ final class LiveActivityData: ObservableObject {
                     state: state,
                     staleDate: Date.now.addingTimeInterval(5 * 60)
                 )
+                _ = pushGate.shouldPush(state, activityID: activity.id)
                 await activity.update(updateContent)
                 debug(.default, "[LiveActivityManager] Set initial content for new activity: \(activity.id)")
             } catch {
@@ -366,6 +374,7 @@ final class LiveActivityData: ObservableObject {
             await currentActivity.activity.end(nil, dismissalPolicy: .immediate)
             self.currentActivity = nil
         }
+        await MainActor.run { pushGate.reset() }
 
         for unknownActivity in Activity<LiveActivityAttributes>.activities {
             debug(.default, "[LiveActivityManager] Ending unknown activity: \(unknownActivity.id)")
@@ -401,6 +410,15 @@ final class LiveActivityData: ObservableObject {
 }
 
 @available(iOS 16.2, *) extension LiveActivityManager {
+    /// Display only: the 72-hour mark of the Omnipod on the body, from the activation time the device manager
+    /// already saves on every Omnipod status update (`monitor/pod-age.json`). Nil when there is none, or when
+    /// the saved pod is long gone (older than its 80 hours). Reads one small file; talks to no pump.
+    private func podExpiresAt() -> Date? {
+        guard let activated = storage.retrieve(OpenAPS.Monitor.podAge, as: Date.self) else { return nil }
+        let expires = activated.addingTimeInterval(PodTimeline.lifetime)
+        return expires.addingTimeInterval(PodTimeline.grace) > Date() ? expires : nil
+    }
+
     @MainActor func pushCurrentContent() async {
         guard let glucose = data.glucoseFromPersistence, let bg = glucose.first else {
             debug(.default, "[LiveActivityManager] pushCurrentContent: no current glucose data available")
@@ -440,7 +458,8 @@ final class LiveActivityData: ObservableObject {
             iob: data.iob,
             override: data.override,
             tempTarget: data.tempTarget,
-            widgetItems: data.widgetItems
+            widgetItems: data.widgetItems,
+            podExpiresAt: podExpiresAt()
         )
 
         await pushUpdate(content)
