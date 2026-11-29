@@ -273,6 +273,7 @@ final class BaysylLaunchGuard {
     private func startLocked(now: Date) -> BaysylLaunchInfo {
         guard !started else { return launchInfo }
         started = true
+        mirrorLocked()
         guard !inert else { return launchInfo }
 
         let stored = BaysylLaunchRecord(
@@ -296,6 +297,7 @@ final class BaysylLaunchGuard {
         _ = startLocked(now: now)
         guard !finished else { return nil }
         finished = true
+        mirrorLocked()
         guard !inert else { return nil }
         record = BaysylLaunchGuardCore.finish(record, now: now.timeIntervalSince1970)
         persistLocked()
@@ -379,22 +381,49 @@ final class BaysylLaunchGuard {
     }
 
     /// True while the add-ons must stay off. Becomes false as soon as the user clears safe mode.
+    ///
+    /// Build 16 crash (Nov 29 2026, 0x8BADF00D): a view body read this on the main thread while another thread held
+    /// `lock` (it writes preferences under it), and the main thread never got it. These three flags are read from
+    /// view bodies, so they now come from a mirror behind `flagLock`, a leaf lock that is only ever held for a
+    /// single Bool read or write and never while anything else runs. Nothing can make the main thread wait on it.
     var isSafeMode: Bool {
+        if let known = mirrored(\.safeMode) { return known }
         lock.lock()
         defer { lock.unlock() }
         return startLocked(now: Date()).safeMode
     }
 
     var isFinished: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return finished
+        mirrored(\.finished) ?? false
     }
 
     var areServicesReady: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return servicesReady
+        mirrored(\.servicesReady) ?? false
+    }
+
+    private struct Flags {
+        var safeMode: Bool?
+        var finished: Bool? = false
+        var servicesReady: Bool? = false
+    }
+
+    private let flagLock = NSLock()
+    private var flags = Flags()
+
+    private func mirrored(_ key: KeyPath<Flags, Bool?>) -> Bool? {
+        flagLock.lock()
+        defer { flagLock.unlock() }
+        return flags[keyPath: key]
+    }
+
+    /// Call with `lock` held, after any change to safe mode, `finished` or `servicesReady`.
+    private func mirrorLocked() {
+        let safe: Bool? = started ? launchInfo.safeMode : nil
+        let fin = finished
+        let ready = servicesReady
+        flagLock.lock()
+        flags = Flags(safeMode: safe, finished: fin, servicesReady: ready)
+        flagLock.unlock()
     }
 
     /// The user's "Turn add-ons back on".
@@ -415,7 +444,8 @@ final class BaysylLaunchGuard {
     func mark(_ stage: BaysylLaunchStage, now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        if stage == .servicesAssembled { servicesReady = true }
+        if stage == .servicesAssembled { servicesReady = true
+            mirrorLocked() }
         guard !inert, !markedOnce.contains(stage.rawValue) else { return }
         _ = startLocked(now: now)
         markedOnce.insert(stage.rawValue)
@@ -481,15 +511,22 @@ final class BaysylLaunchGuard {
     }
 
     private func persistLocked() {
-        defaults.set(record.unfinishedLaunches, forKey: Keys.unfinishedLaunches)
-        defaults.set(record.safeMode, forKey: Keys.safeMode)
-        defaults.set(record.safeModeFailures, forKey: Keys.safeModeFailures)
-        defaults.set(record.breadcrumbs, forKey: Keys.breadcrumbs)
-        // Flushed straight away so a crash a moment later still finds the count on the next launch, but never
-        // on the caller's thread: this runs under the guard's lock, often on the main thread, and the loop must
-        // not wait behind a preferences write.
+        mirrorLocked()
+        // The preferences writes do NOT happen here any more (build 16 crash, Nov 29 2026): a `UserDefaults.set`
+        // tells every observer at once, SwiftUI's `@AppStorage` among them, and doing that while holding `lock`
+        // let the main thread and a background thread wait on each other. The record is copied and written on a
+        // serial queue, in order, a moment later; a crash in that moment loses one breadcrumb, not the launch.
+        let snapshot = record
         let defaults = self.defaults
-        Self.flushQueue.async { defaults.synchronize() }
+        let write = {
+            defaults.set(snapshot.unfinishedLaunches, forKey: Keys.unfinishedLaunches)
+            defaults.set(snapshot.safeMode, forKey: Keys.safeMode)
+            defaults.set(snapshot.safeModeFailures, forKey: Keys.safeModeFailures)
+            defaults.set(snapshot.breadcrumbs, forKey: Keys.breadcrumbs)
+            defaults.synchronize()
+        }
+        // Tests read the store straight after a call, and have no observers to deadlock with.
+        if Self.isRunningTests || inert { write() } else { Self.flushQueue.async(execute: write) }
     }
 
     private static let flushQueue = DispatchQueue(label: "BaysylLaunchGuard.flush", qos: .utility)
