@@ -107,8 +107,29 @@ struct MainChartView: View {
     /// Measured plot rect of the COB/IOB pane (canvas y-coords) for overlay alignment.
     @State private var cobIobPlotFrame: CGRect = .zero
 
+    /// "Workouts on the chart" (display only). The stored switch; safe mode is kept by the reader, which
+    /// hands over nothing while add-ons are off.
+    @AppStorage(BaysylAddOns.workoutMarkersKey) private var workoutMarkersOn = true
+    /// "Sensor changes on the chart" (display only). The stored switch; safe mode is kept by the Home model,
+    /// which holds no session while add-ons are off.
+    @AppStorage(BaysylAddOns.sensorMarkersKey) private var sensorMarkersOn = true
+    /// "Maximum heart rate" (display only): what the user typed (0: Auto) and the last Auto value.
+    @AppStorage(HeartZoneSettings.storedKey) private var storedMaxHeartRate = 0
+    @AppStorage(HeartZoneSettings.autoValueKey) private var autoMaxHeartRate = 0
+
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // Workouts from Apple Health, shaded BEHIND the canvas so the glucose line is drawn over them.
+            // Pure overlay like the pod markers: a few rectangles, the canvas is never re-laid for it.
+            workoutBandsOverlay
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
+
+            // The CGM sensor's warm-up, shaded behind the canvas like the workouts.
+            ZStack(alignment: .topLeading) { sensorWarmupOverlay }
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
+
             MainChartCanvas(
                 state: state,
                 units: units,
@@ -141,6 +162,17 @@ struct MainChartView: View {
             // Pod change, 72 hours and hard stop, when their times are in view. Pure overlay: at most
             // three rules, positioned like the selection; the canvas is never re-laid for it.
             podMarkersOverlay
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
+
+            // Where the CGM sensor was changed and where its session ends, when those times are in view.
+            // The same kind of overlay as the pod markers; its tags step under the pod tags.
+            sensorMarkersOverlay
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
+
+            // One small chip per workout in view ("RUN 12 m"), under the pod tags' row when they would meet.
+            workoutChipsOverlay
                 .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
                 .allowsHitTesting(false)
 
@@ -195,6 +227,9 @@ struct MainChartView: View {
             updateRenderWindow(force: true)
         }
         .onChange(of: state.glucoseFromPersistence.last?.glucose) {
+            // Display only: picks up a workout that ended while Home was open. Returns at once; the read
+            // runs in its own low-priority task, at most every 5 minutes, and not before the launch finished.
+            WorkoutMarkerService.poke()
             state.updateStartEndMarkers()
             scrollToTrailingEdge()
             updateRenderWindow()
@@ -1186,6 +1221,322 @@ extension MainChartView {
                     x: min(max(x + (x > viewportWidth - 110 ? -48 : 48), 50), viewportWidth - 50),
                     y: basalHeight + 12
                 )
+            }
+        }
+    }
+}
+
+// MARK: - Sensor markers (display only)
+
+extension Home.StateModel {
+    /// The CGM sensor session for the chart, or nil (switch off, safe mode, a CGM that reports no start).
+    var sensorSessionForChart: SensorTimeline.Session? {
+        #if DEBUG && targetEnvironment(simulator)
+            // Screenshot aid: `-BaysylSensorStarted 150` pretends a sensor was started 150 minutes ago.
+            if let text = BaysylDebug.value(after: "-BaysylSensorStarted"), let minutes = Double(text),
+               BaysylAddOns.sensorMarkers
+            {
+                let start = Self.debugLaunch.addingTimeInterval(-minutes * 60)
+                return SensorTimeline.Session(
+                    start: start,
+                    ends: start.addingTimeInterval(10.5 * 24 * 3600),
+                    warmupEnds: start.addingTimeInterval(25 * 60)
+                )
+            }
+        #endif
+        return cgmSensorSession
+    }
+}
+
+extension MainChartView {
+    private var sensorSession: SensorTimeline.Session? {
+        sensorMarkersOn ? state.sensorSessionForChart : nil
+    }
+
+    /// Off-world: silver for the change, sunset for the end (the pod uses gold, amber and red; workouts mint).
+    private func sensorTint(_ kind: SensorTimeline.Kind) -> Color {
+        guard OffworldTheme.isEnabled else { return Color.secondary }
+        return kind == .changed ? OffworldLive.silver : OffworldLive.sunset
+    }
+
+    /// Estimated tag width (glyph and the longer label), only used to keep tags apart and inside the chart.
+    private var sensorTagWidth: Double { OffworldTheme.isEnabled ? 136 : 122 }
+
+    /// Where the pod tags sit on the top row (beside their rules), as the pod overlay draws them.
+    private var podTagRanges: [ClosedRange<Double>] {
+        PodTimeline.markers(
+            expiresAt: state.podExpiryForChart,
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds)
+        ).map { marker -> ClosedRange<Double> in
+            let x = Double(marker.fraction) * Double(viewportWidth)
+            let center = min(max(x + (x > Double(viewportWidth) - 110 ? -48 : 48), 50), Double(viewportWidth) - 50)
+            return (center - 56) ... (center + 56)
+        }
+    }
+
+    private var sensorMarkers: [SensorTimeline.Marker] {
+        SensorTimeline.markers(
+            session: sensorSession,
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds)
+        )
+    }
+
+    /// One place per sensor marker, stepping under the pod tags when they would meet.
+    private func sensorTagPlaces(_ markers: [SensorTimeline.Marker]) -> [SensorTimeline.TagPlace] {
+        SensorTimeline.tagPlaces(
+            markers: markers,
+            width: sensorTagWidth,
+            chartWidth: Double(viewportWidth),
+            blockedTopRow: podTagRanges
+        )
+    }
+
+    /// The rows the sensor tags take, for the workout chips placed after them.
+    private var sensorTagRows: [[ClosedRange<Double>]] {
+        let markers = sensorMarkers
+        guard !markers.isEmpty else { return [] }
+        return SensorTimeline.takenRows(sensorTagPlaces(markers), width: sensorTagWidth)
+    }
+
+    /// A faint shade over the sensor's warm-up, behind the canvas.
+    @ViewBuilder private var sensorWarmupOverlay: some View {
+        if let range = SensorTimeline.warmup(
+            session: sensorSession,
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds)
+        ) {
+            let x0 = CGFloat(range.lowerBound) * viewportWidth
+            let width = max(CGFloat(range.upperBound - range.lowerBound) * viewportWidth, 1)
+            Rectangle()
+                .fill(sensorTint(.changed).opacity(OffworldTheme.isEnabled ? 0.10 : 0.08))
+                .frame(width: width, height: mainHeight)
+                .position(x: x0 + width / 2, y: basalHeight + mainHeight / 2)
+        }
+    }
+
+    /// A dashed rule down the glucose pane with a tag at its top where the sensor was changed and where its
+    /// session ends, like the pod markers. Off-world: silver or sunset cut-corner tag with a sensor glyph.
+    /// Stock: the same quiet grey rule and caption as the pod, with the glyph.
+    @ViewBuilder private var sensorMarkersOverlay: some View {
+        let markers = sensorMarkers
+        if !markers.isEmpty {
+            let themed = OffworldTheme.isEnabled
+            let places = sensorTagPlaces(markers)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(markers.enumerated()), id: \.offset) { index, marker in
+                    let x = CGFloat(marker.fraction) * viewportWidth
+                    let tint = sensorTint(marker.kind)
+                    Path { path in
+                        path.move(to: CGPoint(x: x, y: basalHeight))
+                        path.addLine(to: CGPoint(x: x, y: basalHeight + mainHeight))
+                    }
+                    .stroke(tint.opacity(themed ? 0.9 : 0.7), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+
+                    Group {
+                        if themed {
+                            HStack(spacing: 3) {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text(verbatim: marker.kind.label)
+                                    .font(.system(size: 9, weight: .bold).width(.expanded))
+                            }
+                            .foregroundStyle(OffworldLive.background)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(OffworldLiveCutShape(cut: 4).fill(tint))
+                        } else {
+                            HStack(spacing: 3) {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .font(.caption2.weight(.semibold))
+                                Text(verbatim: marker.kind.label)
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(Color.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color(.systemBackground).opacity(0.75)))
+                        }
+                    }
+                    .lineLimit(1)
+                    .fixedSize()
+                    .position(
+                        x: CGFloat(places[index].center),
+                        y: basalHeight + 12 + CGFloat(places[index].row) * 18
+                    )
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Workout markers (display only)
+
+extension MainChartView {
+    /// The workouts that touch the visible time range, clipped to it. A handful of comparisons.
+    private var workoutBands: [WorkoutMarkers.Band] {
+        guard workoutMarkersOn else { return [] }
+        return WorkoutMarkers.bands(
+            WorkoutMarkerStore.shared.items,
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds)
+        )
+    }
+
+    /// Off-world: mint, the one palette colour not used for glucose, insulin, carbs or the pod. Stock: grey.
+    private var workoutTint: Color {
+        OffworldTheme.isEnabled ? OffworldLive.mint : Color.secondary
+    }
+
+    /// A soft band down the glucose pane from the workout's start to its end, with a hairline at each edge
+    /// that is inside the view.
+    @ViewBuilder private var workoutBandsOverlay: some View {
+        let themed = OffworldTheme.isEnabled
+        let tint = workoutTint
+        ZStack(alignment: .topLeading) {
+            ForEach(workoutBands, id: \.item.id) { band in
+                let x0 = CGFloat(band.startFraction) * viewportWidth
+                let x1 = CGFloat(band.endFraction) * viewportWidth
+                let width = max(x1 - x0, 1)
+                Rectangle()
+                    .fill(LinearGradient(
+                        colors: [tint.opacity(themed ? 0.22 : 0.16), tint.opacity(themed ? 0.07 : 0.06)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ))
+                    .frame(width: width, height: mainHeight)
+                    .position(x: x0 + width / 2, y: basalHeight + mainHeight / 2)
+                Path { path in
+                    if !band.startsBefore {
+                        path.move(to: CGPoint(x: x0, y: basalHeight))
+                        path.addLine(to: CGPoint(x: x0, y: basalHeight + mainHeight))
+                    }
+                    if !band.endsAfter {
+                        path.move(to: CGPoint(x: x1, y: basalHeight))
+                        path.addLine(to: CGPoint(x: x1, y: basalHeight + mainHeight))
+                    }
+                }
+                .stroke(tint.opacity(themed ? 0.55 : 0.35), lineWidth: 0.75)
+
+                // The workout's heart rate: a thin red line on its own hidden scale, in a strip under the
+                // chips. Over the band, behind the canvas (so behind the glucose line). At most 60 points.
+                if let trace = WorkoutMarkerStore.shared.heart[band.item.id], trace.points.count > 1 {
+                    let line = Path { path in
+                        for (index, point) in trace.points.enumerated() {
+                            let x = CGFloat(point.date.timeIntervalSince(scrollPosition) / visibleSeconds) * viewportWidth
+                            let y = basalHeight + mainHeight * CGFloat(
+                                WorkoutMarkers.traceY(bpm: point.bpm, maximumHeartRate: maxHeartRateInUse)
+                            )
+                            if index == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                        }
+                    }
+                    .stroke(
+                        workoutHeartColor,
+                        style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                    )
+                    if themed {
+                        line.shadow(color: workoutHeartColor.opacity(0.7), radius: 3)
+                    } else {
+                        line
+                    }
+                }
+            }
+        }
+    }
+
+    /// The maximum heart rate the zones and the line's scale use.
+    private var maxHeartRateInUse: Int {
+        HeartZones.inUse(stored: storedMaxHeartRate, auto: autoMaxHeartRate).value
+    }
+
+    private var workoutHeartColor: Color {
+        OffworldTheme.isEnabled ? Color(red: 1.0, green: 0.23, blue: 0.30) : Color.red
+    }
+
+    /// Estimated chip width, only used to keep chips apart and inside the chart.
+    private func workoutChipWidth(_ text: String, themed: Bool) -> Double {
+        Double(text.count) * (themed ? 7.3 : 6.2) + 28
+    }
+
+    /// The chip at the top of the glucose pane: glyph, kind, length, and a red heart with the average heart
+    /// rate and its zone. While the selected time is inside the workout it also carries distance, the
+    /// highest heart rate and the heart rate at that time.
+    @ViewBuilder private var workoutChipsOverlay: some View {
+        let bands = workoutBands
+        if !bands.isEmpty {
+            let themed = OffworldTheme.isEnabled
+            let tint = workoutTint
+            let selected = selection.flatMap { WorkoutMarkers.item(at: $0, in: bands.map(\.item)) }
+            let usesMiles = Locale.current.measurementSystem == .us
+            let chips = bands.map { band in
+                WorkoutMarkers.chip(
+                    band.item,
+                    trace: WorkoutMarkerStore.shared.heart[band.item.id],
+                    maximumHeartRate: maxHeartRateInUse,
+                    selected: band.item.id == selected?.id ? selection : nil,
+                    usesMiles: usesMiles
+                )
+            }
+            let texts = chips.map(\.flat)
+            let places = WorkoutMarkers.chipPlaces(
+                bands: bands,
+                widths: texts.map { workoutChipWidth($0, themed: themed) },
+                chartWidth: Double(viewportWidth),
+                // The pod tags sit on the top row beside their rules; the sensor tags on whichever row they took.
+                blockedTopRow: podTagRanges,
+                blockedRows: sensorTagRows
+            )
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(bands.enumerated()), id: \.element.item.id) { index, band in
+                    Group {
+                        if themed {
+                            HStack(spacing: 3) {
+                                Image(systemName: band.item.kind.glyph)
+                                    .font(.system(size: 9, weight: .bold))
+                                Text(verbatim: chips[index].lead)
+                                    .font(.system(size: 9, weight: .bold).width(.expanded))
+                                if let heart = chips[index].heart {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(Color(red: 0.80, green: 0.05, blue: 0.16))
+                                        .padding(.leading, 3)
+                                    Text(verbatim: heart)
+                                        .font(.system(size: 9, weight: .bold).width(.expanded))
+                                }
+                            }
+                            .foregroundStyle(OffworldLive.background)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(OffworldLiveCutShape(cut: 4).fill(tint))
+                        } else {
+                            HStack(spacing: 3) {
+                                Image(systemName: band.item.kind.glyph)
+                                    .font(.caption2.weight(.semibold))
+                                Text(verbatim: chips[index].lead)
+                                    .font(.caption2.weight(.semibold))
+                                if let heart = chips[index].heart {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 8, weight: .semibold))
+                                        .foregroundStyle(Color.red)
+                                        .padding(.leading, 3)
+                                    Text(verbatim: heart)
+                                        .font(.caption2.weight(.semibold))
+                                }
+                            }
+                            .foregroundStyle(Color.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color(.systemBackground).opacity(0.75)))
+                        }
+                    }
+                    .lineLimit(1)
+                    .fixedSize()
+                    .position(
+                        x: CGFloat(places[index].center),
+                        y: basalHeight + 12 + CGFloat(places[index].row) * 18
+                    )
+                }
             }
         }
     }

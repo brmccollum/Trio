@@ -60,10 +60,27 @@ struct BaysylAddOnState: Codable, Equatable {
     /// "Tell me when Baysyl goes quiet" (needs "Baysyl brief"; the sub-switch starts on). Optional for the
     /// same reason as `coffeeButton`.
     var quietNotice: Bool? = nil
+    /// "Workouts on the chart" (on by default; off in safe mode). Optional for the same reason as
+    /// `coffeeButton`.
+    var workoutMarkers: Bool? = nil
     /// Whole minutes between the Mac's check-in in the last brief read and the moment this state was built
     /// (state, not a setting). Absent while the brief is off, no folder is chosen or no brief gave a time.
     /// NOT part of the settings fingerprint: it grows by itself.
     var briefAgeMinutes: Int? = nil
+    /// "Sensor changes on the chart" (on by default; off in safe mode). Optional for the same reason as
+    /// `coffeeButton`.
+    var sensorMarkers: Bool? = nil
+    /// When the CGM sensor session on the body began and when it is due to end (grace period included), as
+    /// the CGM manager reported them to the Home chart. State, not a setting; ISO 8601 in the upload. Absent
+    /// while "Sensor changes on the chart" is off and until a CGM that reports a start has been seen. They
+    /// change once per sensor (see `SensorTimeline.reportTolerance`), so they are part of the fingerprint.
+    var sensorStartedAt: Date? = nil
+    var sensorEndsAt: Date? = nil
+    /// "Maximum heart rate": the number the heart-rate zones on the chart use, as stored (not an add-on).
+    /// Part of the settings fingerprint; on Auto it is worked out at most once a day.
+    var maxHeartRate: Int? = nil
+    /// "auto" (the highest heart rate in the workouts of the last 90 days) or "set" (typed by the user).
+    var maxHeartRateSource: String? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
@@ -128,7 +145,9 @@ struct BaysylAddOnState: Codable, Equatable {
         BaysylAddOns.respectSilentModeKey: true,
         OffworldTheme.defaultsKey: false,
         BaysylAddOns.coffeeButtonKey: true,
-        BaysylAddOns.quietNoticeKey: true
+        BaysylAddOns.quietNoticeKey: true,
+        BaysylAddOns.workoutMarkersKey: true,
+        BaysylAddOns.sensorMarkersKey: true
     ]
 
     /// Reported as "is there a value", not as a switch.
@@ -148,6 +167,9 @@ struct BaysylAddOnState: Codable, Equatable {
         let health = addOn(HealthShareDefaultsStore.enabledKey)
         let spoken = addOn(BaysylAddOns.spokenAlertsKey)
         let brief = addOn(BaysylAddOns.briefKey)
+        let heart = HeartZoneSettings.inUse(defaults: defaults)
+        let sensorMarkers = addOn(BaysylAddOns.sensorMarkersKey)
+        let sensor = sensorMarkers ? SensorSessionStore.load(from: defaults) : nil
         return BaysylAddOnState(
             safeMode: safeMode,
             widgetFeed: addOn(BaysylAddOns.widgetFeedKey),
@@ -162,7 +184,13 @@ struct BaysylAddOnState: Codable, Equatable {
             respectSilentMode: stored(BaysylAddOns.respectSilentModeKey),
             offworldTheme: stored(OffworldTheme.defaultsKey),
             coffeeButton: addOn(BaysylAddOns.coffeeButtonKey),
-            quietNotice: brief && stored(BaysylAddOns.quietNoticeKey)
+            quietNotice: brief && stored(BaysylAddOns.quietNoticeKey),
+            workoutMarkers: addOn(BaysylAddOns.workoutMarkersKey),
+            sensorMarkers: sensorMarkers,
+            sensorStartedAt: sensor?.start,
+            sensorEndsAt: sensor?.ends,
+            maxHeartRate: heart.value,
+            maxHeartRateSource: heart.source.rawValue
         )
     }
 
@@ -198,6 +226,8 @@ struct BaysylAddOnState: Codable, Equatable {
                 "silent mode \(respectSilentMode ? "respected" : "ignored")",
                 "theme \(word(offworldTheme))"
             ] + (coffeeButton.map { ["coffee \(word($0))"] } ?? [])
+                + (sensorMarkers.map { ["sensor markers \(word($0))"] } ?? [])
+                + (workoutMarkers.map { ["workout markers \(word($0))"] } ?? [])
         )
         .joined(separator: ", ") + (health.map { "; health sync: \($0.line)" } ?? "")
     }

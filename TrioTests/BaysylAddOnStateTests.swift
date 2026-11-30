@@ -36,7 +36,7 @@ import Testing
             safeMode: false, widgetFeed: true, watchExtras: true, healthShare: false, healthDays: false,
             brief: false, briefFolderChosen: false, spokenAlerts: false, speakLows: false,
             speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true,
-            quietNotice: false
+            quietNotice: false, workoutMarkers: true, sensorMarkers: true, maxHeartRate: 180, maxHeartRateSource: "auto"
         ))
     }
 
@@ -49,6 +49,7 @@ import Testing
         #expect(!state.widgetFeed && !state.watchExtras && !state.healthShare && !state.healthDays)
         #expect(!state.brief && !state.spokenAlerts && !state.speakLows && !state.speakLoopStopped)
         #expect(state.coffeeButton == false)
+        #expect(state.workoutMarkers == false)
         // Not add-ons: reported as stored.
         #expect(state.briefFolderChosen && state.respectSilentMode && state.offworldTheme)
     }
@@ -128,9 +129,11 @@ import Testing
         let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
             "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton",
-            "quietNotice"
+            "quietNotice", "workoutMarkers", "sensorMarkers"
         ]
-        #expect(Set(baysyl.keys) == switches.union(["briefFolderName", "briefLastRead", "briefStatus"]))
+        // Not switches: the maximum heart rate in use and where it came from.
+        let numbers: Set<String> = ["maxHeartRate", "maxHeartRateSource"]
+        #expect(Set(baysyl.keys) == switches.union(numbers).union(["briefFolderName", "briefLastRead", "briefStatus"]))
         #expect(switches.allSatisfy { baysyl[$0] is Bool })
         #expect(baysyl["briefFolderChosen"] as? Bool == true)
         #expect(baysyl["briefFolderName"] as? String == "Baysyl")
@@ -147,7 +150,7 @@ import Testing
         // Without the brief state the object is the switches alone (as build 13 sent it), and that decodes too.
         let plainData = try JSONCoding.encoder.encode(snapshot(plain))
         let plainJSON = try #require(JSONSerialization.jsonObject(with: plainData) as? [String: Any])
-        #expect(Set(try #require(plainJSON["baysyl"] as? [String: Any]).keys) == switches)
+        #expect(Set(try #require(plainJSON["baysyl"] as? [String: Any]).keys) == switches.union(numbers))
         #expect(try JSONCoding.decoder.decode(NightscoutTrioSettingsSnapshot.self, from: plainData).baysyl == plain)
 
         // A snapshot written before this field existed still decodes.
@@ -227,7 +230,8 @@ import Testing
         #expect(
             state.reportLine ==
                 "widgets on, watch on, health off, health days off, brief off, brief folder none, quiet notice off, "
-                + "speech off, speak lows off, speak loop off, silent mode respected, theme off, coffee on"
+                + "speech off, speak lows off, speak loop off, silent mode respected, theme off, coffee on, "
+                + "sensor markers on, workout markers on"
         )
 
         let text = BaysylLaunchReport.text(

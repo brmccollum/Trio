@@ -123,6 +123,9 @@ extension Home {
         var cgmProgressHighlight: DeviceLifecycleProgress?
         var cgmSensorExpiresAt: Date?
         var cgmWarmupEndsAt: Date?
+        /// Display only ("Sensor changes on the chart"): the sensor session as the CGM manager reports it.
+        /// Nil while the switch is off, in safe mode, and for a CGM that reports no start.
+        var cgmSensorSession: SensorTimeline.Session?
         var listOfCGM: [CGMModel] = []
         var cgmCurrent = cgmDefaultModel
         var pumpInitialSettings = PumpConfig.PumpInitialSettings.default
@@ -592,6 +595,7 @@ extension Home {
                         glucoseSource: source
                     )
                     self.cgmWarmupEndsAt = Self.resolveWarmupEndsAt(manager: manager)
+                    self.updateSensorSession(manager: manager)
                 }
             }
             timer.resume()
@@ -620,6 +624,7 @@ extension Home {
                     self.cgmWarmupEndsAt = Self.resolveWarmupEndsAt(
                         manager: self.fetchGlucoseManager.cgmManager
                     )
+                    self.updateSensorSession(manager: self.fetchGlucoseManager.cgmManager)
                 }
                 .store(in: &lifetime)
 
@@ -923,6 +928,47 @@ extension Home {
             case let accuChek as AccuChekCgmManager:
                 return accuChek.state.cgmEndTime
 
+            default:
+                return nil
+            }
+        }
+
+        /// Display only ("Sensor changes on the chart"). Reads times the CGM manager already holds: no
+        /// Bluetooth, no network, nothing the loop uses. Nothing before the launch has finished, nothing with
+        /// the switch off or in safe mode. An unchanged session is not assigned again (no redraw), and the
+        /// times are stored for the settings snapshot only when a new sensor is seen.
+        private func updateSensorSession(manager: CGMManagerUI?) {
+            guard BaysylLaunchGuard.shared.isFinished else { return }
+            let session = BaysylAddOns.sensorMarkers ? Self.resolveSensorSession(manager: manager) : nil
+            if session != cgmSensorSession { cgmSensorSession = session }
+            if session != nil { SensorSessionStore.record(session) }
+        }
+
+        /// Start, end (grace period included where the manager knows it) and end of warm-up of the sensor
+        /// session, for the Dexcom managers. Nil for every other CGM and when there is no session.
+        private static func resolveSensorSession(manager: CGMManagerUI?) -> SensorTimeline.Session? {
+            switch manager {
+            case let g7 as G7CGMManager:
+                guard let start = g7.sensorActivatedAt else { return nil }
+                return SensorTimeline.Session(
+                    start: start,
+                    ends: g7.sensorEndsAt ?? g7.sensorExpiresAt,
+                    warmupEnds: g7.sensorFinishesWarmupAt
+                )
+            case let g6 as G6CGMManager:
+                guard let start = g6.latestReading?.sessionStartDate else { return nil }
+                return SensorTimeline.Session(
+                    start: start,
+                    ends: g6.latestReading?.sessionExpDate,
+                    warmupEnds: start.addingTimeInterval(g6.isAnubis ? 50 * 60 : 2 * 60 * 60)
+                )
+            case let g5 as G5CGMManager:
+                guard let start = g5.latestReading?.sessionStartDate else { return nil }
+                return SensorTimeline.Session(
+                    start: start,
+                    ends: g5.latestReading?.sessionExpDate,
+                    warmupEnds: start.addingTimeInterval(2 * 60 * 60)
+                )
             default:
                 return nil
             }

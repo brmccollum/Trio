@@ -12,12 +12,17 @@ import WidgetKit
 //   -BaysylCoffeeToast 1          Home opens with a made-up "Coffee logged" line showing (no Note is queued)
 //   -BaysylShowScreen addons      open the add-on settings sections over the app
 //   -BaysylShowScreen speech      the same, scrolled to the end
+//   -BaysylShowScreen health      the Health sections (sharing, workouts on the chart, maximum heart rate),
+//                                 scrolled to the end
 //   -BaysylShowScreen systems     the sample brief's sections, scrolled to the Systems card
 //   -BaysylShowScreen live        the Off-world Live Activity views (lock screen, Dynamic Island) on a mock
 //                                 lock screen; add -BaysylLiveCase high|low|stale|lines|simple for other states
 //                                 and -BaysylLivePod 90 for a pod that reaches 72 hours in 90 minutes
 //   -BaysylPodExpires 90          the Home chart's pod markers, for a pod that reaches 72 hours in 90 minutes
 //                                 (-4200 puts the change itself, 72 hours earlier, two hours back on the chart)
+//   -BaysylWorkoutSample 1        the Home chart's workout bands: a made-up 58-minute paddle and 12-minute run,
+//                                 each with a made-up heart-rate line
+//                                 (nothing is read from Health while this is set)
 //   -BaysylShowScreen widgets     the glucose widgets (small, medium, lock-screen) theme on and theme off
 //   -BaysylLiveActivity on|off    start a real Live Activity with made-up content, theme on or off
 //                                 (-BaysylLiveCase applies; -BaysylLiveUpdates N then sends N more updates,
@@ -73,6 +78,56 @@ import WidgetKit
     }
 
     extension BaysylDebug {
+        /// `-BaysylWorkoutSample 1`: two made-up workouts in the last three and a half hours. Never real data.
+        static func sampleWorkouts(now: Date = Date()) -> [WorkoutMarkers.Item] {
+            let paddleEnd = now.addingTimeInterval(-140 * 60)
+            let runEnd = now.addingTimeInterval(-45 * 60)
+            return [
+                WorkoutMarkers.Item(
+                    id: UUID(),
+                    kind: .paddle,
+                    start: paddleEnd.addingTimeInterval(-58 * 60),
+                    end: paddleEnd,
+                    distanceKm: 8.4,
+                    averageHeartRate: 128,
+                    maximumHeartRate: 149
+                ),
+                WorkoutMarkers.Item(
+                    id: UUID(),
+                    kind: .run,
+                    start: runEnd.addingTimeInterval(-12 * 60),
+                    end: runEnd,
+                    distanceKm: 1.61,
+                    averageHeartRate: 152,
+                    maximumHeartRate: 171
+                )
+            ]
+        }
+
+        /// Made-up heart-rate lines for the sample workouts: a warm-up, then a wavy plateau near the
+        /// workout's average. Never real data.
+        static func sampleHeartTraces(for items: [WorkoutMarkers.Item]) -> [UUID: WorkoutMarkers.HeartTrace] {
+            var traces: [UUID: WorkoutMarkers.HeartTrace] = [:]
+            for item in items {
+                let average = item.averageHeartRate ?? 130
+                let top = item.maximumHeartRate ?? average + 15
+                let count = 240
+                let samples = (0 ..< count).map { index -> WorkoutMarkers.HeartPoint in
+                    let share = Double(index) / Double(count - 1)
+                    let warmUp = 1 - exp(-share * 9)
+                    let plateau = average + 6 + (top - average - 8) * share
+                    let wave = 5 * sin(share * 21) + 3 * sin(share * 57 + 1)
+                    let bpm = 95 + (plateau - 95) * warmUp + wave * warmUp
+                    return WorkoutMarkers.HeartPoint(
+                        date: item.start.addingTimeInterval(item.duration * share),
+                        bpm: min(top, bpm)
+                    )
+                }
+                traces[item.id] = WorkoutMarkers.heartTrace(samples: samples, start: item.start, end: item.end)
+            }
+            return traces
+        }
+
         static func value(after flag: String) -> String? {
             guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
             return arguments[index + 1]
@@ -389,6 +444,14 @@ import WidgetKit
                             ScrollViewReader { proxy in
                                 List {
                                     BaysylBriefSections(brief: BaysylDebug.sampleBrief)
+                                    Color.clear.frame(height: 1).id("end")
+                                }
+                                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                            }
+                        case "health":
+                            ScrollViewReader { proxy in
+                                List {
+                                    HealthShareSettingsSection()
                                     Color.clear.frame(height: 1).id("end")
                                 }
                                 .onAppear { proxy.scrollTo("end", anchor: .bottom) }

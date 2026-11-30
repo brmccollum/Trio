@@ -551,6 +551,13 @@ enum BaysylAddOns {
     /// The "Coffee" button with the meal preset buttons (a tap queues an inert Note). On by default.
     static let coffeeButtonKey = "bryan.addons.coffeeButton"
 
+    /// "Workouts on the chart": bands and chips for Apple Health workouts on the Home chart. On by default.
+    static let workoutMarkersKey = "bryan.addons.workoutMarkers"
+
+    /// "Sensor changes on the chart": a rule and a tag where the CGM sensor session began and where it ends.
+    /// On by default.
+    static let sensorMarkersKey = "bryan.addons.sensorMarkers"
+
     /// "Tell me when Baysyl goes quiet": one notification when the brief shows the Mac has stopped checking
     /// in. A sub-switch of "Baysyl brief"; the sub-switch itself starts on.
     static let quietNoticeKey = "bryan.addons.brief.quietNotice"
@@ -593,6 +600,16 @@ enum BaysylAddOns {
     /// The Coffee button is shown. On by default, off in safe mode.
     static var coffeeButton: Bool {
         isOn(key: coffeeButtonKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
+    }
+
+    /// Workouts are drawn on the Home chart. On by default, off in safe mode.
+    static var workoutMarkers: Bool {
+        isOn(key: workoutMarkersKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
+    }
+
+    /// Sensor changes are drawn on the Home chart. On by default, off in safe mode.
+    static var sensorMarkers: Bool {
+        isOn(key: sensorMarkersKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
     }
 
     /// Home-screen and lock-screen widget snapshot publishing.

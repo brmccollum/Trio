@@ -240,6 +240,8 @@ enum BaysylStartup {
         // A cold launch gets no "became active" Health tick (the scene is active before the services exist),
         // so the first one is made here. Same rules as every tick: switch on, app active, unlocked, throttled.
         HealthShareService.appDidBecomeActive()
+        // Display only: workouts for the Home chart, read from Health in its own task. Off in safe mode.
+        WorkoutMarkerService.poke()
         BaysylBriefService.launchFinished()
         // "Tell me when Baysyl goes quiet": listens for glucose updates only while its switch is on.
         BaysylQuietService.shared.startIfNeeded()

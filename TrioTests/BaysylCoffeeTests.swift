@@ -153,7 +153,8 @@ import Testing
         let decoded = try JSONCoding.decoder.decode(BaysylAddOnState.self, from: older)
         #expect(decoded.coffeeButton == nil)
         #expect(decoded.widgetFeed == state.widgetFeed)
-        #expect(decoded.reportLine.hasSuffix("theme off"))
-        #expect(state.reportLine.hasSuffix("theme off, coffee on"))
+        // "sensor markers" and "workout markers" follow since the build that added them.
+        #expect(decoded.reportLine.hasSuffix("theme off, sensor markers on, workout markers on"))
+        #expect(state.reportLine.hasSuffix("theme off, coffee on, sensor markers on, workout markers on"))
     }
 }

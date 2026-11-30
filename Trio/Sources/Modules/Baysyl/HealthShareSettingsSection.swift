@@ -10,6 +10,14 @@ struct HealthShareSettingsSection: View {
     @AppStorage(HealthShareDefaultsStore.enabledKey) private var isEnabled = false
     @AppStorage(HealthShareDefaultsStore.daysEnabledKey) private var isDaysEnabled = false
 
+    @AppStorage(BaysylAddOns.workoutMarkersKey) private var workoutMarkers = true
+
+    /// "Maximum heart rate": 0 is Auto.
+    @AppStorage(HeartZoneSettings.storedKey) private var maxHeartRate = 0
+    @AppStorage(HeartZoneSettings.autoValueKey) private var autoMaxHeartRate = 0
+    @State private var maxHeartRateText = ""
+    @FocusState private var maxHeartRateFocused: Bool
+
     @State private var safeMode = BaysylLaunchGuard.shared.isSafeMode
     @State private var needsAccess = false
     @State private var statusLine = ""
@@ -22,6 +30,20 @@ struct HealthShareSettingsSection: View {
             + "notes. Heart rate and activity adds a daily summary: heart rate, heart rate variability, steps and "
             + "active energy, with past days sent a few at a time. "
             + "Needs Nightscout upload turned on. While a switch is off, nothing it covers is read or sent."
+
+    static let workoutMarkersTitle = "Workouts on the chart"
+    static let workoutMarkersFootnote =
+        "Shades each Apple Health workout on the Home chart and labels it with its kind and length (read only; "
+            + "nothing is sent anywhere). A workout appears once it has ended and Health has it. Uses the Health "
+            + "access given to Share sleep and workouts; if that was never allowed, nothing is shown."
+
+    static let maxHeartRateTitle = "Maximum heart rate"
+    static let maxHeartRatePlaceholder = "Auto"
+    static let maxHeartRateInvalid = "Type a number from 120 to 220, or leave it empty for Auto."
+    static let maxHeartRateFootnote =
+        "Sets the five heart-rate zones shown on a workout's label and the height of its red heart-rate line "
+            + "(Z1 under 60% of the maximum, Z2 60 to 70, Z3 70 to 80, Z4 80 to 90, Z5 90 and over). Leave it "
+            + "empty for Auto. The line needs Heart rate and activity to have been allowed. Display only."
 
     /// "Last sync Nov 28, 4:35 AM: ok, uploaded 1". Empty until a sync has been tried.
     static func statusLine(_ status: HealthShareStatus, safeMode: Bool) -> String {
@@ -73,6 +95,66 @@ struct HealthShareSettingsSection: View {
             Task.detached(priority: .utility) {
                 _ = await HealthShareService.shared.daysEnabledByUser()
                 await refresh()
+            }
+        }
+
+        // Its own section, so the sentence about what the switch does sits directly under it.
+        Section {
+            Toggle(isOn: $workoutMarkers) {
+                Text(verbatim: Self.workoutMarkersTitle)
+            }
+            .disabled(safeMode)
+        } footer: {
+            Text(verbatim: Self.workoutMarkersFootnote)
+        }
+        // Either way: on reads Health again, off clears what the chart holds. Never asks for access.
+        .onChange(of: workoutMarkers) { _, _ in WorkoutMarkerService.poke(force: true) }
+
+        Section {
+            HStack {
+                Text(verbatim: Self.maxHeartRateTitle)
+                Spacer()
+                TextField(Self.maxHeartRatePlaceholder, text: $maxHeartRateText)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 90)
+                    .focused($maxHeartRateFocused)
+                if maxHeartRateFocused {
+                    Button {
+                        maxHeartRateFocused = false
+                    } label: {
+                        Text(verbatim: "Done")
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            let inUse = HeartZones.inUse(stored: maxHeartRate, auto: autoMaxHeartRate)
+            Text(verbatim: HeartZones.inUseLine(inUse, autoKnown: autoMaxHeartRate > 0))
+                .font(.footnote)
+                .foregroundStyle(Color.secondary)
+            Text(verbatim: HeartZones.rangeTexts(maximumHeartRate: inUse.value).joined(separator: " \u{00B7} "))
+                .font(.footnote)
+                .foregroundStyle(Color.secondary)
+            if HeartZones.typed(maxHeartRateText) == .invalid {
+                Text(verbatim: Self.maxHeartRateInvalid)
+                    .font(.footnote)
+                    .foregroundStyle(Color.orange)
+            }
+        } footer: {
+            Text(verbatim: Self.maxHeartRateFootnote)
+        }
+        .onAppear { maxHeartRateText = maxHeartRate > 0 ? String(maxHeartRate) : "" }
+        .onChange(of: maxHeartRateText) { _, text in
+            // Display only. A number outside 120 to 220 leaves the stored setting as it was.
+            switch HeartZones.typed(text) {
+            case .auto:
+                if maxHeartRate != 0 {
+                    maxHeartRate = 0
+                    // Back on Auto: work the value out if it is missing or old. Never asks for access.
+                    WorkoutMarkerService.poke(force: true)
+                }
+            case let .value(number): if maxHeartRate != number { maxHeartRate = number }
+            case .invalid: break
             }
         }
     }

@@ -186,7 +186,9 @@ actor HealthShareService {
         store: HealthShareDefaultsStore(),
         isAppReady: { await HealthShareService.appIsActiveAndUnlocked() },
         breadcrumb: { BaysylLaunchGuard.shared.note($0) },
-        report: { HealthShareStatusStore.save($0) }
+        report: { HealthShareStatusStore.save($0) },
+        // Display only: the Home chart's workout bands are read again after each sync that reached Health.
+        didSync: { WorkoutMarkerService.poke(force: true) }
     )
 
     private let reader: HealthShareReading
@@ -195,6 +197,7 @@ actor HealthShareService {
     private let isAppReady: @Sendable() async -> Bool
     private let breadcrumb: @Sendable(String) -> Void
     private let report: @Sendable(HealthShareStatus) -> Void
+    private let didSync: @Sendable() -> Void
     private let calendar: Calendar
     /// Set by `readAndUpload` for the status of the sync in progress.
     private var lastDays = HealthShareStatus.Days.off
@@ -212,6 +215,7 @@ actor HealthShareService {
         isAppReady: @escaping @Sendable() async -> Bool = { true },
         breadcrumb: @escaping @Sendable(String) -> Void = { _ in },
         report: @escaping @Sendable(HealthShareStatus) -> Void = { _ in },
+        didSync: @escaping @Sendable() -> Void = {},
         calendar: Calendar = .current
     ) {
         self.reader = reader
@@ -220,6 +224,7 @@ actor HealthShareService {
         self.isAppReady = isAppReady
         self.breadcrumb = breadcrumb
         self.report = report
+        self.didSync = didSync
         self.calendar = calendar
     }
 
@@ -323,6 +328,7 @@ actor HealthShareService {
         report(status)
         // "uploaded 1", "nothing new; heart rate and activity not read", "failed", ...
         breadcrumb("health sync end: \(outcome == .failed ? Self.label(outcome) : status.detail)")
+        didSync()
         return outcome
     }
 
@@ -591,6 +597,42 @@ final class HealthKitShareReader: HealthShareReading {
             healthStore.getRequestStatusForAuthorization(toShare: [], read: Self.dayTypes) { status, _ in
                 continuation.resume(returning: status == .unnecessary)
             }
+        }
+    }
+
+    /// Asks Health whether the sheet that covers workouts has already been answered. Shows nothing.
+    /// Used by "Workouts on the chart", which never asks for access itself.
+    func workoutAccessWasRequested() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return await withCheckedContinuation { continuation in
+            healthStore.getRequestStatusForAuthorization(toShare: [], read: [HKObjectType.workoutType()]) { status, _ in
+                continuation.resume(returning: status == .unnecessary)
+            }
+        }
+    }
+
+    /// Asks Health whether the sheet that covers heart rate has already been answered. Shows nothing.
+    /// Used by the heart-rate line of "Workouts on the chart", which never asks for access itself.
+    func heartRateAccessWasRequested() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return await withCheckedContinuation { continuation in
+            healthStore.getRequestStatusForAuthorization(toShare: [], read: [HKQuantityType(.heartRate)]) { status, _ in
+                continuation.resume(returning: status == .unnecessary)
+            }
+        }
+    }
+
+    /// Mean heart rate in each stretch of `seconds` between two times (one statistics query, read only).
+    /// Stretches with no sample are left out. Each point sits at the middle of its stretch.
+    func heartRate(from: Date, to: Date, every seconds: Int) async throws -> [WorkoutMarkers.HeartPoint] {
+        guard HKHealthStore.isHealthDataAvailable(), to > from, seconds > 0 else { return [] }
+        let bpm = Self.beatsPerMinute
+        return try await statistics(
+            .heartRate, .discreteAverage, anchor: from, to: to, every: DateComponents(second: seconds)
+        ).compactMap { item in
+            guard let value = item.averageQuantity()?.doubleValue(for: bpm) else { return nil }
+            let middle = item.startDate.addingTimeInterval(item.endDate.timeIntervalSince(item.startDate) / 2)
+            return WorkoutMarkers.HeartPoint(date: min(middle, to), bpm: value)
         }
     }
 

@@ -441,6 +441,9 @@ extension Notification.Name {
                     // Display only; does nothing unless "Baysyl brief" is on, a folder is chosen and the
                     // launch has finished. Reads on its own queue.
                     BaysylBriefService.appDidBecomeActive()
+                    // Display only; workouts for the Home chart. Does nothing until the launch has
+                    // finished, in safe mode or with its switch off. Reads in its own task.
+                    WorkoutMarkerService.poke()
                 }
             }
         }

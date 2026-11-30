@@ -13,6 +13,7 @@ struct BaysylAddOnsSettingsSection: View {
     @AppStorage(BaysylAddOns.respectSilentModeKey) private var respectSilentMode = true
     @AppStorage(BaysylAddOns.coffeeButtonKey) private var coffeeButton = true
     @AppStorage(BaysylAddOns.quietNoticeKey) private var quietNotice = true
+    @AppStorage(BaysylAddOns.sensorMarkersKey) private var sensorMarkers = true
 
     @State private var safeMode = BaysylLaunchGuard.shared.info.safeMode
     @State private var failures = BaysylLaunchGuard.shared.info.safeModeFailures
@@ -31,6 +32,12 @@ struct BaysylAddOnsSettingsSection: View {
     static let coffeeFootnote =
         "Shows a Coffee button with the meal preset buttons. A tap sends the note \"Coffee: with cream\" to "
             + "Nightscout. It adds no carbs and no insulin, and Trio does not use it for anything."
+
+    static let sensorMarkersTitle = "Sensor changes on the chart"
+    static let sensorMarkersFootnote =
+        "Marks on the Home chart where the CGM sensor was changed and where its session ends (for a Dexcom G7, "
+            + "10 days and the 12-hour grace period after the start), and shades the warm-up. Uses the times the "
+            + "sensor already reports; nothing is drawn for a CGM that reports no start. Display only."
 
     static let briefTitle = "Baysyl brief"
     static let chooseFolderTitle = "Choose folder"
@@ -83,6 +90,7 @@ struct BaysylAddOnsSettingsSection: View {
                     BaysylSpeechService.shared.startIfNeeded()
                     BaysylBriefService.userChanged()
                     BaysylQuietService.shared.startIfNeeded()
+                    WorkoutMarkerService.poke(force: true)
                 } label: {
                     Text(verbatim: Self.clearTitle)
                 }
@@ -107,6 +115,15 @@ struct BaysylAddOnsSettingsSection: View {
             .disabled(safeMode)
         } footer: {
             Text(verbatim: Self.coffeeFootnote)
+        }
+
+        Section {
+            Toggle(isOn: $sensorMarkers) {
+                Text(verbatim: Self.sensorMarkersTitle)
+            }
+            .disabled(safeMode)
+        } footer: {
+            Text(verbatim: Self.sensorMarkersFootnote)
         }
 
         Section {
