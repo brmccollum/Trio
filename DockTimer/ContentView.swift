@@ -20,6 +20,8 @@ struct ContentView: View {
     @StateObject private var listener = GoListener()
     @AppStorage("listenForGo") private var listenForGo = false
     @State private var hearing: ReviewTarget?
+    /// A short note when a "go" was heard but changed nothing.
+    @State private var goNotice: String?
     @State private var showLink = false
     @State private var adjusting: ReviewTarget?
 
@@ -70,7 +72,7 @@ struct ContentView: View {
             if mode == .video { camera.startPreview() }
             link.onRemoteStart = { start in remoteStart(at: start) }
             link.onRemoteCancel = { falseStart() }
-            listener.onGo = { onset in heardGo(at: onset) }
+            listener.onGo = { onset, estimated in heardGo(at: onset, estimated: estimated) }
             updateListening()
         }
         .onChange(of: listenForGo) { _ in updateListening() }
@@ -110,7 +112,9 @@ struct ContentView: View {
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
             }
-            if let race = timer.current, timer.phase != .idle {
+            if let race = timer.current, timer.phase != .idle,
+               race.heardGo == true || race.linkedStart == true || (race.startAdjust ?? 0) != 0
+                || timer.phase == .stopped || goNotice != nil {
                 startNote(race)
             }
             HStack(spacing: 12) {
@@ -152,42 +156,81 @@ struct ContentView: View {
         .padding(.vertical, 8)
     }
 
-    /// Where the start came from, and a way to correct it once the race is over.
+    /// Where the start came from, what the radio "go" did, and the controls to check or change it.
     @ViewBuilder
     private func startNote(_ race: Race) -> some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 6) {
+            if race.heardGo == true {
+                HStack(spacing: 8) {
+                    Image(systemName: race.goEstimated == true ? "ear.trianglebadge.exclamationmark" : "ear.fill")
+                    Text(heardGoMessage(race))
+                        .font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .foregroundColor(race.goEstimated == true ? .orange : .green)
+                HStack(spacing: 8) {
+                    if race.goSound != nil {
+                        smallButton("Hear it", systemImage: "play.fill") { hearing = ReviewTarget(id: race.id) }
+                    }
+                    if race.goCorrection != nil {
+                        smallButton("Undo, keep my tap", systemImage: "arrow.uturn.backward") {
+                            timer.undoHeardGo(raceID: race.id)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            if let notice = goNotice {
+                Text(notice)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if race.linkedStart == true {
                 Label("Started from the start line", systemImage: "link")
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.green)
-            }
-            if race.heardGo == true {
-                Label(race.goCorrection.map { String(format: "On the radio Go · your tap %+.2f s", $0) }
-                      ?? "Started on the radio Go", systemImage: "ear")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.green)
-                if race.goSound != nil {
-                    Button {
-                        hearing = ReviewTarget(id: race.id)
-                    } label: {
-                        Label("Hear it", systemImage: "play.circle")
-                            .font(.caption.weight(.semibold))
-                    }
-                }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let adjust = race.startAdjust, adjust != 0 {
-                Text(String(format: "start %+.2f s", adjust))
-                    .font(.caption.weight(.semibold).monospacedDigit())
+                Text(String(format: "Start adjusted by hand %+.2f s", adjust))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundColor(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if timer.phase == .stopped {
-                Button {
-                    adjusting = ReviewTarget(id: race.id)
-                } label: {
-                    Label("Adjust start", systemImage: "clock.arrow.circlepath")
-                        .font(.caption.weight(.semibold))
+                HStack {
+                    smallButton("Adjust start", systemImage: "clock.arrow.circlepath") {
+                        adjusting = ReviewTarget(id: race.id)
+                    }
+                    Spacer(minLength: 0)
                 }
             }
+        }
+        .padding(10)
+        .background(Color.gray.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func heardGoMessage(_ race: Race) -> String {
+        if race.goEstimated == true {
+            return "Radio GO heard, but its exact start wasn't clear. Clock started about 0.6 s before it was recognised. Check with Hear it."
+        }
+        if let moved = race.goCorrection {
+            return String(format: "Radio GO heard. Your START moved back %.2f s to the start of the word.", moved)
+        }
+        return "Radio GO heard. Clock started at the start of the word."
+    }
+
+    private func smallButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(Color.accentColor.opacity(0.15))
+                .clipShape(Capsule())
         }
     }
 
@@ -244,19 +287,28 @@ struct ContentView: View {
     }
 
     /// "Go" heard on the radio: start the clock at the instant the word began, or move a hand START to it.
-    private func heardGo(at onsetUptime: TimeInterval) {
+    private func heardGo(at onsetUptime: TimeInterval, estimated: Bool) {
         let start = Clock.continuousTime(forEventUptime: onsetUptime)
         switch timer.phase {
         case .idle:
             guard listenForGo else { return }
-            remoteStart(at: start, heardGo: true)
+            goNotice = nil
+            remoteStart(at: start, heardGo: true, estimated: estimated)
         case .running:
             // Only straight after the start, and only if no one has finished: a "go" shouted mid-race
             // must not move anything.
             guard timer.current?.splits.isEmpty ?? false,
                   Clock.continuous() - timer.startTime < 5,
-                  abs(start - timer.startTime) < 3 else { return }
-            timer.remoteStart(at: start, heardGo: true)
+                  abs(start - timer.startTime) < 3 else {
+                showNotice("Heard \"go\" on the radio, but the race was already going, so nothing was changed.")
+                return
+            }
+            // A tap followed by a "go" estimate would make things worse; keep the tap.
+            if estimated, timer.current?.heardGo != true {
+                showNotice("Heard \"go\", but couldn't tell exactly when it started, so your tap was kept.")
+                return
+            }
+            timer.remoteStart(at: start, heardGo: true, estimated: estimated)
         case .stopped:
             return
         }
@@ -269,8 +321,16 @@ struct ContentView: View {
         }
     }
 
-    private func remoteStart(at start: Double, heardGo: Bool = false) {
-        let began = timer.remoteStart(at: start, heardGo: heardGo)
+    private func showNotice(_ text: String) {
+        goNotice = text
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            if goNotice == text { goNotice = nil }
+        }
+    }
+
+    private func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false) {
+        let began = timer.remoteStart(at: start, heardGo: heardGo, estimated: estimated)
         if began, mode == .video, camera.status == .ready, let race = timer.current {
             camera.startRecording(raceID: race.id)
         }

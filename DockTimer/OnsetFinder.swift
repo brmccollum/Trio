@@ -38,7 +38,8 @@ enum OnsetFinder {
 
     /// Starts of voiced sounds in `from...to` that each followed at least `quietGap` of quiet, oldest first.
     /// "Voiced" excludes hiss and squelch bursts, which cross zero far more often than a voice does.
-    static func onsets(in samples: [Sample], from: Double, to: Double, quietGap: Double = 0.2) -> [Double] {
+    static func onsets(in samples: [Sample], from: Double, to: Double, quietGap: Double = 0.2,
+                       requireVoiced: Bool = true) -> [Double] {
         let history = samples.filter { $0.time >= from - 1.5 && $0.time <= to }
         guard history.count > 30 else { return [] }
         let sorted = history.map(\.level).sorted()
@@ -57,7 +58,7 @@ enum OnsetFinder {
         var noisyStreak = 0
         var found: [Double] = []
         for (index, s) in history.enumerated() {
-            let voiced = s.level > quiet && s.crossings < voicedLimit
+            let voiced = s.level > quiet && (!requireVoiced || s.crossings < voicedLimit)
             if !voiced {
                 // A hard consonant ("G") is briefly noisy at the start of a word; don't let one or two
                 // such frames break a word that has just begun.

@@ -32,7 +32,8 @@ When the starter says "go" over the walkie-talkie, Dock Timer can hear it throug
 1. Before the race, tap **Listen for Go** (next to History). It turns green and pulses with the sound it hears, and shows the last words it recognised. Wear the radio close to the phone.
 2. When "go" comes over the radio, whenever the starter decides, the clock starts by itself, back-dated to the start of the word. Speech recognition takes a moment to notice the word; the clock doesn't wait for it.
 3. If you tap START yourself as usual, it still listens for a few seconds and moves your start back to the "go". The screen then shows how late your tap was.
-4. After the race, **Hear it** plays the few seconds of radio around the "go", with a pink mark where the clock started and an orange mark where you tapped.
+4. Every time it hears "go", a box under the clock says what it did: "Your START moved back 0.25 s to the start of the word", "Clock started at the start of the word", or that it heard "go" but changed nothing. **Undo, keep my tap** puts your own tap back.
+5. After the race, **Hear it** plays the few seconds of radio around the "go", with a pink mark where the clock started and an orange mark where you tapped. **Adjust start** lets you nudge the start by hundredths by hand. Both are also on the race in History.
 
 It stays on for every race until you turn it off. It only acts on a "go" before the race or in the first seconds after START, never once a boat has finished, so shouting "go!" mid-race does nothing. The first time, iPhone asks to allow the microphone and speech recognition. Recognition runs on the phone where the phone supports it.
 

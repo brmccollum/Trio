@@ -71,17 +71,29 @@ struct RaceDetailView: View {
     private func detail(_ race: Race) -> some View {
         List {
             if race.heardGo == true {
-                HStack {
-                    Label(race.goCorrection.map { String(format: "Started on the radio Go · your tap was %+.2f s", $0) }
-                          ?? "Started on the radio Go", systemImage: "ear")
-                        .foregroundColor(.green)
-                    Spacer()
-                    if race.goSound != nil {
-                        Button("Hear it") { hearing = true }
-                            .buttonStyle(.borderless)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(race.goEstimated == true
+                          ? "Started on the radio GO (estimated: check with Hear it)"
+                          : race.goCorrection.map { String(format: "Started on the radio GO. Your tap was %.2f s later and was moved back.", $0) }
+                          ?? "Started on the radio GO.", systemImage: "ear")
+                        .foregroundColor(race.goEstimated == true ? .orange : .green)
+                    HStack(spacing: 16) {
+                        if race.goSound != nil {
+                            Button("Hear it") { hearing = true }
+                        }
+                        if race.goCorrection != nil {
+                            Button("Undo, keep my tap") { timer.undoHeardGo(raceID: raceID) }
+                        }
                     }
+                    .buttonStyle(.borderless)
                 }
                 .font(.footnote.weight(.semibold))
+            }
+            Button {
+                adjusting = true
+            } label: {
+                Label("Adjust start…", systemImage: "clock.arrow.circlepath")
+                    .font(.footnote.weight(.semibold))
             }
             if race.linkedStart == true || (race.startAdjust ?? 0) != 0 {
                 HStack(spacing: 10) {

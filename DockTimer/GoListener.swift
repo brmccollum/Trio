@@ -20,9 +20,10 @@ final class GoListener: ObservableObject {
     /// The last few words heard, so you can see it is working.
     @Published private(set) var heard = ""
 
-    /// Called with the uptime the "go" began. Can be called again within a couple of seconds with a
-    /// better answer (for "go, go, go", once all three are recognised).
-    var onGo: ((TimeInterval) -> Void)?
+    /// Called with the uptime the "go" began, and whether that is only an estimate (the word was
+    /// recognised but its start couldn't be found in the sound). Can be called again within a couple
+    /// of seconds with a better answer (for "go, go, go", once all three are recognised).
+    var onGo: ((TimeInterval, Bool) -> Void)?
 
     private let engine = AVAudioEngine()
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -205,12 +206,24 @@ final class GoListener: ObservableObject {
         // A first "go", or a better fix for one heard in the last 2 seconds.
         let isCorrection = now - lastFired < 2
         guard isCorrection || now - lastFired > 4 else { return }
-        guard let onset = OnsetFinder.goOnset(in: audio.snapshotFrames(), heardAt: now, trailingGoes: trailingGoes) else {
-            return
+        let frames = audio.snapshotFrames()
+        var estimated = false
+        var onset = OnsetFinder.goOnset(in: frames, heardAt: now, trailingGoes: trailingGoes)
+        if onset == nil {
+            // Looser search: any sound that starts after a short pause.
+            onset = OnsetFinder.onsets(in: frames, from: now - 2.5, to: now, quietGap: 0.05, requireVoiced: false).last
+        }
+        if onset == nil {
+            // Never ignore a recognised "go": estimate (recognition is usually about half a second behind)
+            // and say so, so it can be checked with Hear it.
+            guard !isCorrection else { return }
+            onset = now - 0.6
+            estimated = true
         }
         if !isCorrection { lastFired = now }
-        onGo?(onset)
+        onGo?(onset!, estimated)
     }
+
 
 
     /// Saves the radio sound from 1.5 s before to 1.5 s after the "go" (waits for the "after" part).

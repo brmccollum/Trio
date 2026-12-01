@@ -1,1 +1,1 @@
-9 listen for go
+10 clear go messages, undo, adjust

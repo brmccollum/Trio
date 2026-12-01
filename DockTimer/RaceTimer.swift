@@ -22,6 +22,8 @@ struct Race: Identifiable, Codable, Equatable {
     /// The radio sound around the "go" (file in Documents/Sounds), and where in it the "go" begins.
     var goSound: String?
     var goSoundOffset: Double?
+    /// The word was recognised but its exact start wasn't found; the start is an estimate.
+    var goEstimated: Bool?
 }
 
 enum Clock {
@@ -102,13 +104,14 @@ final class RaceTimer: ObservableObject {
     /// A start from the starter phone, or from hearing "go" on the radio, already on this phone's
     /// continuous clock. Returns true if it began a new race (so video mode should start filming).
     @discardableResult
-    func remoteStart(at start: Double, heardGo: Bool = false) -> Bool {
+    func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false) -> Bool {
         switch phase {
         case .idle:
             startTime = start
             tapStart = nil
             current = Race(startedAt: Date().addingTimeInterval(start - Clock.continuous()), splits: [],
-                           linkedStart: heardGo ? nil : true, heardGo: heardGo ? true : nil)
+                           linkedStart: heardGo ? nil : true, heardGo: heardGo ? true : nil,
+                           goEstimated: estimated ? true : nil)
             phase = .running
             return true
         case .running:
@@ -119,6 +122,7 @@ final class RaceTimer: ObservableObject {
             race.splits = race.splits.map { $0 + shift }
             if heardGo {
                 race.heardGo = true
+                race.goEstimated = estimated ? true : nil
                 if let tapStart { race.goCorrection = tapStart - start }
             } else {
                 race.linkedStart = true
@@ -250,6 +254,22 @@ final class RaceTimer: ObservableObject {
             place = race.splits.firstIndex(of: time)
         }
         return place
+    }
+
+    /// Puts the start back where START was tapped, undoing the move to the heard "go".
+    func undoHeardGo(raceID: UUID) {
+        guard let race = race(id: raceID), let moved = race.goCorrection else { return }
+        if current?.id == raceID {
+            startTime += moved
+            if phase == .stopped { stoppedElapsed -= moved }
+        }
+        update(raceID) { r in
+            r.splits = r.splits.map { $0 - moved }
+            r.videoStart = r.videoStart.map { $0 - moved }
+            r.goCorrection = nil
+            r.heardGo = nil
+            r.goEstimated = nil
+        }
     }
 
     func attachGoSound(raceID: UUID, file: String, offset: Double) {
