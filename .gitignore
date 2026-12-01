@@ -1,0 +1,7 @@
+artifacts/
+buildlog/
+*.ipa
+*.dSYM.zip
+*.mobileprovision
+xcuserdata/
+.DS_Store

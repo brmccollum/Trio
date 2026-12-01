@@ -1,0 +1,109 @@
+# Builds Dock Timer on GitHub Actions and uploads it to TestFlight.
+# Uses the same secrets and Match-Secrets repository as the Loop / Trio browser builds.
+
+default_platform(:ios)
+
+TEAMID = ENV["TEAMID"]
+GH_PAT = ENV["GH_PAT"]
+GITHUB_WORKSPACE = ENV["GITHUB_WORKSPACE"]
+GITHUB_REPOSITORY_OWNER = ENV["GITHUB_REPOSITORY_OWNER"]
+FASTLANE_KEY_ID = ENV["FASTLANE_KEY_ID"]
+FASTLANE_ISSUER_ID = ENV["FASTLANE_ISSUER_ID"]
+FASTLANE_KEY = ENV["FASTLANE_KEY"]
+ENV["FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT"] = "120"
+
+BUNDLE_ID = "com.#{TEAMID}.docktimer"
+PROJECT = "#{GITHUB_WORKSPACE}/DockTimer.xcodeproj"
+
+def connect_api_key
+  app_store_connect_api_key(
+    key_id: "#{FASTLANE_KEY_ID}",
+    issuer_id: "#{FASTLANE_ISSUER_ID}",
+    key_content: "#{FASTLANE_KEY}"
+  )
+end
+
+def match_auth
+  Base64.strict_encode64("#{GITHUB_REPOSITORY_OWNER}:#{GH_PAT}")
+end
+
+platform :ios do
+  desc "Register the bundle identifier"
+  lane :identifiers do
+    setup_ci if ENV['CI']
+    connect_api_key
+    Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID) || Spaceship::ConnectAPI::BundleId.create(
+      name: "Dock Timer",
+      identifier: BUNDLE_ID,
+      platform: "IOS"
+    )
+  end
+
+  desc "Create the provisioning profile"
+  lane :certs do
+    setup_ci if ENV['CI']
+    ENV["MATCH_READONLY"] = false.to_s
+    connect_api_key
+    match(
+      type: "appstore",
+      force: false,
+      git_basic_authorization: match_auth,
+      app_identifier: [BUNDLE_ID]
+    )
+  end
+
+  desc "Build Dock Timer"
+  lane :build do
+    setup_ci if ENV['CI']
+    api_key = connect_api_key
+
+    build_number = latest_testflight_build_number(
+      app_identifier: BUNDLE_ID,
+      api_key: api_key,
+      initial_build_number: 0
+    ) + 1
+
+    match(
+      type: "appstore",
+      git_basic_authorization: match_auth,
+      app_identifier: [BUNDLE_ID]
+    )
+
+    mapping = Actions.lane_context[
+      SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING
+    ]
+
+    update_code_signing_settings(
+      path: PROJECT,
+      use_automatic_signing: false,
+      team_id: "#{TEAMID}",
+      bundle_identifier: BUNDLE_ID,
+      profile_name: mapping[BUNDLE_ID],
+      code_sign_identity: "iPhone Distribution",
+      targets: ["DockTimer"]
+    )
+
+    gym(
+      project: PROJECT,
+      scheme: "DockTimer",
+      export_method: "app-store",
+      output_name: "DockTimer.ipa",
+      configuration: "Release",
+      destination: 'generic/platform=iOS',
+      xcargs: "CURRENT_PROJECT_VERSION=#{build_number}",
+      buildlog_path: 'buildlog'
+    )
+  end
+
+  desc "Push to TestFlight"
+  lane :release do
+    api_key = connect_api_key
+    upload_to_testflight(
+      api_key: api_key,
+      skip_submission: false,
+      ipa: "DockTimer.ipa",
+      skip_waiting_for_build_processing: true,
+      changelog: git_branch + " " + last_git_commit[:abbreviated_commit_hash]
+    )
+  end
+end

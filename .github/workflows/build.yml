@@ -1,0 +1,49 @@
+name: Build Dock Timer
+run-name: Build Dock Timer (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+
+env:
+  TEAMID: ${{ secrets.TEAMID }}
+  GH_PAT: ${{ secrets.GH_PAT }}
+  MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+  FASTLANE_KEY_ID: ${{ secrets.FASTLANE_KEY_ID }}
+  FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
+  FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: macos-26
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v5
+
+      - name: Install Project Dependencies
+        run: bundle install
+
+      # Sync the runner clock (workaround from https://github.com/actions/runner/issues/2996)
+      - name: Sync clock
+        run: sudo sntp -sS time.windows.com
+
+      - name: Register bundle identifier
+        run: bundle exec fastlane identifiers
+
+      - name: Create provisioning profile
+        run: bundle exec fastlane certs
+
+      - name: Fastlane Build & Archive
+        run: bundle exec fastlane build
+
+      - name: Fastlane upload to TestFlight
+        run: bundle exec fastlane release
+
+      - name: Upload build log and IPA
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-artifacts
+          path: |
+            DockTimer.ipa
+            buildlog
