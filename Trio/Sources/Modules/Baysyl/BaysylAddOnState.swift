@@ -271,24 +271,26 @@ struct BaysylAddOnState: Codable, Equatable {
     /// One line for the launch report Note, e.g. "widgets on, watch on, health off, ...".
     var reportLine: String {
         func word(_ on: Bool) -> String { on ? "on" : "off" }
-        return (
-            [
-                "widgets \(word(widgetFeed))",
-                "watch \(word(watchExtras))",
-                "health \(word(healthShare))",
-                "health days \(word(healthDays))",
-                "brief \(word(brief))",
-                "brief folder \(briefFolderChosen ? "chosen" : "none")"
-            ] + (quietNotice.map { ["quiet notice \(word($0))"] } ?? []) + [
-                "speech \(word(spokenAlerts))",
-                "speak lows \(word(speakLows))",
-                "speak loop \(word(speakLoopStopped))",
-                "silent mode \(respectSilentMode ? "respected" : "ignored")",
-                "theme \(word(offworldTheme))"
-            ] + (coffeeButton.map { ["coffee \(word($0))"] } ?? [])
-                + (sensorMarkers.map { ["sensor markers \(word($0))"] } ?? [])
-                + (workoutMarkers.map { ["workout markers \(word($0))"] } ?? [])
-        )
-        .joined(separator: ", ") + (health.map { "; health sync: \($0.line)" } ?? "")
+        // Built step by step: as one chained expression it exceeded the type checker's time limit on the slower
+        // GitHub Intel runner (build 20, first attempt).
+        var parts: [String] = []
+        parts.append("widgets \(word(widgetFeed))")
+        parts.append("watch \(word(watchExtras))")
+        parts.append("health \(word(healthShare))")
+        parts.append("health days \(word(healthDays))")
+        parts.append("brief \(word(brief))")
+        parts.append("brief folder \(briefFolderChosen ? "chosen" : "none")")
+        if let quietNotice { parts.append("quiet notice \(word(quietNotice))") }
+        parts.append("speech \(word(spokenAlerts))")
+        parts.append("speak lows \(word(speakLows))")
+        parts.append("speak loop \(word(speakLoopStopped))")
+        parts.append("silent mode \(respectSilentMode ? "respected" : "ignored")")
+        parts.append("theme \(word(offworldTheme))")
+        if let coffeeButton { parts.append("coffee \(word(coffeeButton))") }
+        if let sensorMarkers { parts.append("sensor markers \(word(sensorMarkers))") }
+        if let workoutMarkers { parts.append("workout markers \(word(workoutMarkers))") }
+        let line: String = parts.joined(separator: ", ")
+        guard let health else { return line }
+        return line + "; health sync: \(health.line)"
     }
 }

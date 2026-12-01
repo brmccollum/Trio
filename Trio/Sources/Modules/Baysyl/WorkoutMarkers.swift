@@ -254,7 +254,16 @@ enum WorkoutMarkers {
             // its way (the first row wins a tie), as long as that is not far from its band.
             var best: ChipPlace?
             for (row, ranges) in taken.enumerated() {
-                let beside = ranges.flatMap { [$0.upperBound + half + gap + 1, $0.lowerBound - half - gap - 1] }
+                // Spelled out with explicit types: the one-line flatMap was slow to type-check (about 0.9 s on an
+                // Apple-silicon Mac), a risk on the slower Intel build runner.
+                let reach: Double = half + gap + 1
+                var beside: [Double] = []
+                for occupied in ranges {
+                    let right: Double = occupied.upperBound + reach
+                    let left: Double = occupied.lowerBound - reach
+                    beside.append(right)
+                    beside.append(left)
+                }
                 for candidate in beside where candidate >= low && candidate <= high {
                     let slid = (candidate - half - gap) ... (candidate + half + gap)
                     guard abs(candidate - center) <= maximumChipSlide,
