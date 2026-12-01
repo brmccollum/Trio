@@ -25,6 +25,12 @@ Flip the switch at the top from **Stopwatch** to **Video** (only while the clock
 
 The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos are large (roughly a gigabyte for a four-minute race), stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
 
+## Ready · Set · Go
+
+Before a race, the purple **Ready · Set · Go** button (next to History) has the phone call the start itself: it says "Ready", then "Set", waits a random 1.5 to 3 seconds so nobody can anticipate it, then sounds a horn. The clock starts on the exact instant the horn plays (in Video mode, filming starts too), so there's no reaction time in the start at all. Use it out loud, or hold the phone to a walkie-talkie. It plays even with the silent switch on; turn the volume up. Tap the button again to stop the sequence before the horn.
+
+The starter phone has the same button under its START; the horn sounds at the start line and that exact instant goes to the finish phone.
+
 ## Starting from the start line (two phones)
 
 A second phone at the start line can start your clock. Both phones need Dock Timer and mobile data or Wi-Fi.

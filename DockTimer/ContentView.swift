@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var review: ReviewTarget?
     @AppStorage("finishLine") private var finishLine = FinishLine()
     @StateObject private var link = StartLink()
+    @StateObject private var signal = StartSignal()
     @State private var showLink = false
     @State private var adjusting: ReviewTarget?
 
@@ -114,7 +115,10 @@ struct ContentView: View {
 
                 switch timer.phase {
                 case .idle:
-                    controlLabel("Reset", color: .gray).opacity(0.3)
+                    // The phone calls the start itself and starts the clock on the horn.
+                    StartSignalButton(signal: signal, height: mode == .video ? 46 : 56) { goUptime in
+                        handleTap(goUptime, fromSignal: true)
+                    }
                 case .running:
                     // Hold, not tap, so a stray touch or a raindrop can't end the race.
                     controlLabel("Hold to STOP", color: .red)
@@ -291,7 +295,7 @@ struct ContentView: View {
         let label: String
         let color: UIColor
         switch timer.phase {
-        case .idle: label = "START"; color = .systemGreen
+        case .idle: label = signalWord ?? "START"; color = .systemGreen
         case .running: label = "TAP"; color = .systemOrange
         case .stopped: label = "STOPPED"; color = .systemGray
         }
@@ -308,8 +312,20 @@ struct ContentView: View {
 }
 
 extension ContentView {
-    fileprivate func handleTap(_ timestamp: TimeInterval) {
+    /// While Ready · Set · Go is running, the pad shows the call instead of START.
+    fileprivate var signalWord: String? {
+        switch signal.stage {
+        case .idle: return nil
+        case .ready: return "READY"
+        case .set: return "SET"
+        case .go: return "GO"
+        }
+    }
+
+    fileprivate func handleTap(_ timestamp: TimeInterval, fromSignal: Bool = false) {
         let starting = timer.phase == .idle
+        // During Ready · Set · Go the horn starts the race; a pad tap mustn't jump it.
+        if starting, signal.isRunning, !fromSignal { return }
         timer.tap(eventUptime: timestamp)
         if starting, mode == .video, camera.status == .ready, let race = timer.current {
             camera.startRecording(raceID: race.id)
@@ -321,7 +337,7 @@ extension ContentView {
         let label: String
         let tint: Color
         switch timer.phase {
-        case .idle: label = "START"; tint = .green
+        case .idle: label = signalWord ?? "START"; tint = .green
         case .running: label = "TAP"; tint = .orange
         case .stopped: label = "STOPPED"; tint = .gray
         }
