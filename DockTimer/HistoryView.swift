@@ -49,6 +49,7 @@ struct RaceDetailView: View {
     let raceID: UUID
     @State private var reviewing = false
     @State private var adjusting = false
+    @State private var hearing = false
 
     var body: some View {
         if let race = timer.race(id: raceID) {
@@ -69,6 +70,19 @@ struct RaceDetailView: View {
 
     private func detail(_ race: Race) -> some View {
         List {
+            if race.heardGo == true {
+                HStack {
+                    Label(race.goCorrection.map { String(format: "Started on the radio Go · your tap was %+.2f s", $0) }
+                          ?? "Started on the radio Go", systemImage: "ear")
+                        .foregroundColor(.green)
+                    Spacer()
+                    if race.goSound != nil {
+                        Button("Hear it") { hearing = true }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+            }
             if race.linkedStart == true || (race.startAdjust ?? 0) != 0 {
                 HStack(spacing: 10) {
                     if race.linkedStart == true {
@@ -110,6 +124,9 @@ struct RaceDetailView: View {
         }
         .sheet(isPresented: $adjusting) {
             AdjustStartView(timer: timer, raceID: raceID)
+        }
+        .sheet(isPresented: $hearing) {
+            GoSoundView(timer: timer, raceID: raceID)
         }
         .fullScreenCover(isPresented: $reviewing) {
             VideoReviewView(timer: timer, raceID: raceID)

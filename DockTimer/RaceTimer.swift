@@ -15,6 +15,13 @@ struct Race: Identifiable, Codable, Equatable {
     var startAdjust: Double?
     /// True when the start came from the starter phone at the start line.
     var linkedStart: Bool?
+    /// True when the clock was started (or corrected) by hearing "go" on the radio.
+    var heardGo: Bool?
+    /// How much later than the heard "go" START was tapped by hand, in seconds (nil if not tapped).
+    var goCorrection: Double?
+    /// The radio sound around the "go" (file in Documents/Sounds), and where in it the "go" begins.
+    var goSound: String?
+    var goSoundOffset: Double?
 }
 
 enum Clock {
@@ -66,6 +73,8 @@ final class RaceTimer: ObservableObject {
     /// Continuous-clock time of the start tap; the camera uses it to place its frames on the race clock.
     private(set) var startTime = 0.0
     private var stoppedElapsed = 0.0
+    /// The START tap of the current race, if it was started by hand (to report how late it was).
+    private var tapStart: Double?
 
     init() {
         history = Store.load()
@@ -77,6 +86,7 @@ final class RaceTimer: ObservableObject {
         switch phase {
         case .idle:
             startTime = t
+            tapStart = t
             current = Race(startedAt: Date(), splits: [])
             phase = .running
         case .running:
@@ -89,24 +99,30 @@ final class RaceTimer: ObservableObject {
         }
     }
 
-    /// A start sent from the starter phone, already on this phone's continuous clock.
-    /// Returns true if it began a new race (so video mode should start filming).
+    /// A start from the starter phone, or from hearing "go" on the radio, already on this phone's
+    /// continuous clock. Returns true if it began a new race (so video mode should start filming).
     @discardableResult
-    func remoteStart(at start: Double) -> Bool {
+    func remoteStart(at start: Double, heardGo: Bool = false) -> Bool {
         switch phase {
         case .idle:
             startTime = start
+            tapStart = nil
             current = Race(startedAt: Date().addingTimeInterval(start - Clock.continuous()), splits: [],
-                           linkedStart: true)
+                           linkedStart: heardGo ? nil : true, heardGo: heardGo ? true : nil)
             phase = .running
             return true
         case .running:
-            // START was also tapped here by hand; the start line's time is the better one.
+            // Already running (START tapped by hand, or a first guess at the "go"): this time is better.
             guard var race = current, abs(start - startTime) < 10 else { return false }
             let shift = startTime - start
             startTime = start
             race.splits = race.splits.map { $0 + shift }
-            race.linkedStart = true
+            if heardGo {
+                race.heardGo = true
+                if let tapStart { race.goCorrection = tapStart - start }
+            } else {
+                race.linkedStart = true
+            }
             current = race
             save()
             return false
@@ -173,6 +189,7 @@ final class RaceTimer: ObservableObject {
     func deleteRaces(ids: [UUID]) {
         for race in history where ids.contains(race.id) {
             if let video = race.video { Store.deleteVideo(video) }
+            if let sound = race.goSound { try? FileManager.default.removeItem(at: Store.soundURL(sound)) }
         }
         history.removeAll { ids.contains($0.id) }
         save()
@@ -235,6 +252,14 @@ final class RaceTimer: ObservableObject {
         return place
     }
 
+    func attachGoSound(raceID: UUID, file: String, offset: Double) {
+        let found = update(raceID) {
+            $0.goSound = file
+            $0.goSoundOffset = offset
+        }
+        if !found { try? FileManager.default.removeItem(at: Store.soundURL(file)) }
+    }
+
     func setLine(raceID: UUID, line: FinishLine) {
         update(raceID) { $0.line = line }
     }
@@ -272,6 +297,13 @@ enum Store {
 
     static func videoURL(_ name: String) -> URL {
         videoFolder.appendingPathComponent(name)
+    }
+
+    static func soundURL(_ name: String) -> URL {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Sounds", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent(name)
     }
 
     static func deleteVideo(_ name: String) {

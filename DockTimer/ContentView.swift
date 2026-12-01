@@ -17,7 +17,9 @@ struct ContentView: View {
     @State private var review: ReviewTarget?
     @AppStorage("finishLine") private var finishLine = FinishLine()
     @StateObject private var link = StartLink()
-    @StateObject private var signal = StartSignal()
+    @StateObject private var listener = GoListener()
+    @AppStorage("listenForGo") private var listenForGo = false
+    @State private var hearing: ReviewTarget?
     @State private var showLink = false
     @State private var adjusting: ReviewTarget?
 
@@ -68,6 +70,13 @@ struct ContentView: View {
             if mode == .video { camera.startPreview() }
             link.onRemoteStart = { start in remoteStart(at: start) }
             link.onRemoteCancel = { falseStart() }
+            listener.onGo = { onset in heardGo(at: onset) }
+            updateListening()
+        }
+        .onChange(of: listenForGo) { _ in updateListening() }
+        .onChange(of: timer.phase) { _ in updateListening() }
+        .sheet(item: $hearing) { target in
+            GoSoundView(timer: timer, raceID: target.id)
         }
         .onChange(of: mode) { newMode in
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
@@ -115,10 +124,7 @@ struct ContentView: View {
 
                 switch timer.phase {
                 case .idle:
-                    // The phone calls the start itself and starts the clock on the horn.
-                    StartSignalButton(signal: signal, height: mode == .video ? 46 : 56) { goUptime in
-                        handleTap(goUptime, fromSignal: true)
-                    }
+                    listenButton
                 case .running:
                     // Hold, not tap, so a stray touch or a raindrop can't end the race.
                     controlLabel("Hold to STOP", color: .red)
@@ -155,6 +161,20 @@ struct ContentView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.green)
             }
+            if race.heardGo == true {
+                Label(race.goCorrection.map { String(format: "On the radio Go · your tap %+.2f s", $0) }
+                      ?? "Started on the radio Go", systemImage: "ear")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.green)
+                if race.goSound != nil {
+                    Button {
+                        hearing = ReviewTarget(id: race.id)
+                    } label: {
+                        Label("Hear it", systemImage: "play.circle")
+                            .font(.caption.weight(.semibold))
+                    }
+                }
+            }
             if let adjust = race.startAdjust, adjust != 0 {
                 Text(String(format: "start %+.2f s", adjust))
                     .font(.caption.weight(.semibold).monospacedDigit())
@@ -171,8 +191,86 @@ struct ContentView: View {
         }
     }
 
-    private func remoteStart(at start: Double) {
-        let began = timer.remoteStart(at: start)
+    // MARK: Listen for Go
+
+    /// Before a race: on/off for listening to the radio for "go".
+    private var listenButton: some View {
+        Button {
+            listenForGo.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: listenForGo ? "ear.fill" : "ear")
+                VStack(spacing: 1) {
+                    Text(listenForGo ? "Listening for Go" : "Listen for Go")
+                        .font(.headline)
+                    if listenForGo {
+                        Text(listenerDetail)
+                            .font(.caption2)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity, minHeight: mode == .video ? 46 : 56)
+            .background(listenForGo ? Color.green.opacity(0.35 + Double(listener.level) * 0.65) : Color.purple)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private var listenerDetail: String {
+        switch listener.state {
+        case .listening: return listener.heard.isEmpty ? "say \"go\" on the radio" : "heard: \(listener.heard)"
+        case .starting, .off: return "starting the microphone…"
+        case .noPermission: return "allow Microphone and Speech in Settings"
+        case .failed(let why): return why
+        }
+    }
+
+    /// Listens before the race, and for a few seconds after a hand START so the "go" can correct it.
+    private func updateListening() {
+        let wanted = listenForGo && (timer.phase == .idle || (timer.phase == .running
+            && (timer.current?.splits.isEmpty ?? false) && Clock.continuous() - timer.startTime < 4))
+        if wanted {
+            listener.start()
+            if timer.phase == .running {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    updateListening()
+                }
+            }
+        } else if listener.state != .off {
+            listener.stop()
+        }
+    }
+
+    /// "Go" heard on the radio: start the clock at the instant the word began, or move a hand START to it.
+    private func heardGo(at onsetUptime: TimeInterval) {
+        let start = Clock.continuousTime(forEventUptime: onsetUptime)
+        switch timer.phase {
+        case .idle:
+            guard listenForGo else { return }
+            remoteStart(at: start, heardGo: true)
+        case .running:
+            // Only straight after the start, and only if no one has finished: a "go" shouted mid-race
+            // must not move anything.
+            guard timer.current?.splits.isEmpty ?? false,
+                  Clock.continuous() - timer.startTime < 5,
+                  abs(start - timer.startTime) < 3 else { return }
+            timer.remoteStart(at: start, heardGo: true)
+        case .stopped:
+            return
+        }
+        guard let raceID = timer.current?.id else { return }
+        let name = "\(raceID.uuidString).caf"
+        Task { @MainActor in
+            if let offset = await listener.saveSound(around: onsetUptime, to: Store.soundURL(name)) {
+                timer.attachGoSound(raceID: raceID, file: name, offset: offset)
+            }
+        }
+    }
+
+    private func remoteStart(at start: Double, heardGo: Bool = false) {
+        let began = timer.remoteStart(at: start, heardGo: heardGo)
         if began, mode == .video, camera.status == .ready, let race = timer.current {
             camera.startRecording(raceID: race.id)
         }
@@ -295,7 +393,7 @@ struct ContentView: View {
         let label: String
         let color: UIColor
         switch timer.phase {
-        case .idle: label = signalWord ?? "START"; color = .systemGreen
+        case .idle: label = "START"; color = .systemGreen
         case .running: label = "TAP"; color = .systemOrange
         case .stopped: label = "STOPPED"; color = .systemGray
         }
@@ -312,20 +410,8 @@ struct ContentView: View {
 }
 
 extension ContentView {
-    /// While Ready · Set · Go is running, the pad shows the call instead of START.
-    fileprivate var signalWord: String? {
-        switch signal.stage {
-        case .idle: return nil
-        case .ready: return "READY"
-        case .set: return "SET"
-        case .go: return "GO"
-        }
-    }
-
-    fileprivate func handleTap(_ timestamp: TimeInterval, fromSignal: Bool = false) {
+    fileprivate func handleTap(_ timestamp: TimeInterval) {
         let starting = timer.phase == .idle
-        // During Ready · Set · Go the horn starts the race; a pad tap mustn't jump it.
-        if starting, signal.isRunning, !fromSignal { return }
         timer.tap(eventUptime: timestamp)
         if starting, mode == .video, camera.status == .ready, let race = timer.current {
             camera.startRecording(raceID: race.id)
@@ -337,7 +423,7 @@ extension ContentView {
         let label: String
         let tint: Color
         switch timer.phase {
-        case .idle: label = signalWord ?? "START"; tint = .green
+        case .idle: label = "START"; tint = .green
         case .running: label = "TAP"; tint = .orange
         case .stopped: label = "STOPPED"; tint = .gray
         }

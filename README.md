@@ -25,11 +25,16 @@ Flip the switch at the top from **Stopwatch** to **Video** (only while the clock
 
 The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos are large (roughly a gigabyte for a four-minute race), stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
 
-## Ready · Set · Go
+## Listen for Go (radio starts)
 
-Before a race, the purple **Ready · Set · Go** button (next to History) has the phone call the start itself: it says "Ready", then "Set", waits a random 1.5 to 3 seconds so nobody can anticipate it, then sounds a horn. The clock starts on the exact instant the horn plays (in Video mode, filming starts too), so there's no reaction time in the start at all. Use it out loud, or hold the phone to a walkie-talkie. It plays even with the silent switch on; turn the volume up. Tap the button again to stop the sequence before the horn.
+When the starter says "go" over the walkie-talkie, Dock Timer can hear it through the phone's microphone and start the clock at the instant the word began.
 
-The starter phone has the same button under its START; the horn sounds at the start line and that exact instant goes to the finish phone.
+1. Before the race, tap **Listen for Go** (next to History). It turns green and pulses with the sound it hears, and shows the last words it recognised. Wear the radio close to the phone.
+2. When "go" comes over the radio, whenever the starter decides, the clock starts by itself, back-dated to the start of the word. Speech recognition takes a moment to notice the word; the clock doesn't wait for it.
+3. If you tap START yourself as usual, it still listens for a few seconds and moves your start back to the "go". The screen then shows how late your tap was.
+4. After the race, **Hear it** plays the few seconds of radio around the "go", with a pink mark where the clock started and an orange mark where you tapped.
+
+It stays on for every race until you turn it off. It only acts on a "go" before the race or in the first seconds after START, never once a boat has finished, so shouting "go!" mid-race does nothing. The first time, iPhone asks to allow the microphone and speech recognition. Recognition runs on the phone where the phone supports it.
 
 ## Starting from the start line (two phones)
 

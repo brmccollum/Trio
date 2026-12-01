@@ -337,7 +337,6 @@ struct LinkStatus: View {
 /// The whole screen of the phone at the start line: one big START.
 struct StarterView: View {
     @ObservedObject var link: StartLink
-    @StateObject private var signal = StartSignal()
     @State private var sentAt: TimeInterval?
     @State private var sendFailed = false
 
@@ -408,17 +407,6 @@ struct StarterView: View {
                         .allowsHitTesting(false)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .padding(.horizontal)
-                // Or let the phone call the start and sound the horn; the horn's instant is what's sent.
-                StartSignalButton(signal: signal) { goUptime in
-                    if link.sendStart(touchUptime: goUptime) {
-                        sentAt = goUptime
-                        sendFailed = false
-                    } else {
-                        sendFailed = true
-                    }
-                }
-                .disabled(!link.isSynced)
                 .padding(.horizontal)
             }
         }
