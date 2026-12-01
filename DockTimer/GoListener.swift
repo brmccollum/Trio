@@ -226,6 +226,7 @@ final class GoListener: ObservableObject {
 
 
 
+
     /// Saves the radio sound from 1.5 s before to 1.5 s after the "go" (waits for the "after" part).
     /// Returns the file and where in it the "go" starts.
     func saveSound(around onset: TimeInterval, to url: URL) async -> Double? {
@@ -251,102 +252,26 @@ final class GoListener: ObservableObject {
     }
 }
 
-/// The radio sound around the "go": a waveform with where the "go" began (pink) and where START was
-/// tapped by hand (orange), with playback. For checking the start afterwards.
-struct GoSoundView: View {
-    @ObservedObject var timer: RaceTimer
-    let raceID: UUID
-    @Environment(\.dismiss) private var dismiss
-    @State private var peaks: [Float] = []
-    @State private var duration = 0.0
-    @State private var player: AVAudioPlayer?
+/// A short saved sound: its waveform, and playback.
+@MainActor
+final class SoundClip: ObservableObject {
+    @Published private(set) var peaks: [Float] = []
+    @Published private(set) var duration = 0.0
+    @Published private(set) var isPlaying = false
+    private var player: AVAudioPlayer?
+    private var url: URL?
 
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                if let race = timer.race(id: raceID), let file = race.goSound, let onset = race.goSoundOffset {
-                    Text(race.goCorrection.map { String(format: "The clock started where \"go\" began (pink). Your tap (orange) was %.2f s later.", $0) }
-                         ?? "The clock started where \"go\" began (pink).")
-                        .font(.callout)
-                    TimelineView(.animation(paused: !(player?.isPlaying ?? false))) { _ in
-                        waveform(onset: onset, tap: race.goCorrection.map { onset + $0 })
-                    }
-                    .frame(height: 140)
-                    HStack {
-                        Text("−1.5 s").font(.caption2).foregroundColor(.secondary)
-                        Spacer()
-                        Text("+1.5 s").font(.caption2).foregroundColor(.secondary)
-                    }
-                    Button {
-                        play(file)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .onAppear { load(file) }
-                } else {
-                    Text("No radio sound was saved for this race.").foregroundColor(.secondary)
-                }
-                Spacer()
-            }
-            .padding()
-            .navigationTitle("The Go")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium])
-        .onDisappear { player?.stop() }
-    }
+    var currentTime: Double { player?.currentTime ?? 0 }
 
-    private func waveform(onset: Double, tap: Double?) -> some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let x: (Double) -> CGFloat = { duration > 0 ? CGFloat($0 / duration) * w : 0 }
-            ZStack(alignment: .topLeading) {
-                Path { path in
-                    for (i, peak) in peaks.enumerated() {
-                        let px = CGFloat(i) / CGFloat(max(peaks.count - 1, 1)) * w
-                        let half = CGFloat(peak) * h / 2
-                        path.move(to: CGPoint(x: px, y: h / 2 - half))
-                        path.addLine(to: CGPoint(x: px, y: h / 2 + half))
-                    }
-                }
-                .stroke(Color.primary.opacity(0.6), lineWidth: 1)
-                marker(at: x(onset), height: h, color: Neon.line, label: "go")
-                if let tap, tap <= duration {
-                    marker(at: x(tap), height: h, color: .orange, label: "tap")
-                }
-                if let player, player.isPlaying {
-                    Rectangle().fill(Color.blue).frame(width: 2, height: h).offset(x: x(player.currentTime))
-                }
-            }
-        }
-    }
-
-    private func marker(at x: CGFloat, height: CGFloat, color: Color, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(label).font(.caption2.weight(.bold)).foregroundColor(color)
-            Rectangle().fill(color).frame(width: 2, height: height - 14)
-        }
-        .fixedSize()
-        .offset(x: x - 1)
-    }
-
-    private func load(_ file: String) {
-        guard let audio = try? AVAudioFile(forReading: Store.soundURL(file)),
+    func load(_ url: URL) {
+        guard self.url != url else { return }
+        self.url = url
+        guard let audio = try? AVAudioFile(forReading: url),
               let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: AVAudioFrameCount(audio.length)),
               (try? audio.read(into: buffer)) != nil, let data = buffer.floatChannelData?[0] else { return }
         let count = Int(buffer.frameLength)
         duration = Double(count) / audio.processingFormat.sampleRate
-        let bins = 240
+        let bins = 300
         let per = max(1, count / bins)
         var result: [Float] = []
         var top: Float = 0.0001
@@ -359,10 +284,85 @@ struct GoSoundView: View {
         peaks = result.map { $0 / top }
     }
 
-    private func play(_ file: String) {
+    func play(from time: Double) {
+        guard let url else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         try? AVAudioSession.sharedInstance().setActive(true)
-        player = try? AVAudioPlayer(contentsOf: Store.soundURL(file))
+        if player == nil { player = try? AVAudioPlayer(contentsOf: url) }
+        player?.currentTime = max(0, min(time, duration))
         player?.play()
+        isPlaying = true
+        let length = duration - time
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, length) * 1e9) + 100_000_000)
+            if player?.isPlaying != true { isPlaying = false }
+        }
+    }
+
+    func stop() {
+        player?.stop()
+        isPlaying = false
+    }
+}
+
+/// A waveform with labelled marks; drag on it to pick a moment.
+struct SoundWaveform: View {
+    struct Mark {
+        let time: Double
+        let color: Color
+        let label: String
+    }
+
+    let peaks: [Float]
+    let duration: Double
+    let marks: [Mark]
+    var playhead: Double?
+    var onPick: ((Double) -> Void)?
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let x: (Double) -> CGFloat = { duration > 0 ? CGFloat($0 / duration) * w : 0 }
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.1))
+                Path { path in
+                    for (i, peak) in peaks.enumerated() {
+                        let px = CGFloat(i) / CGFloat(max(peaks.count - 1, 1)) * w
+                        let half = max(0.5, CGFloat(peak) * (h - 18) / 2)
+                        path.move(to: CGPoint(x: px, y: 9 + (h - 18) / 2 - half))
+                        path.addLine(to: CGPoint(x: px, y: 9 + (h - 18) / 2 + half))
+                    }
+                }
+                .stroke(Color.primary.opacity(0.55), lineWidth: 1)
+                ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+                    if mark.time >= 0, mark.time <= duration {
+                        VStack(spacing: 1) {
+                            Text(mark.label).font(.caption2.weight(.bold)).foregroundColor(mark.color)
+                            Rectangle().fill(mark.color).frame(width: 2, height: h - 14)
+                        }
+                        .fixedSize()
+                        .offset(x: x(mark.time) - 1)
+                    }
+                }
+                if let playhead {
+                    Rectangle().fill(Color.blue).frame(width: 2, height: h).offset(x: x(playhead))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0).onChanged { drag in
+                    guard duration > 0 else { return }
+                    onPick?(min(max(0, Double(drag.location.x / w) * duration), duration))
+                }
+            )
+        }
+        .overlay(alignment: .bottom) {
+            HStack {
+                Text("−1.5 s").font(.caption2).foregroundColor(.secondary)
+                Spacer()
+                Text("+1.5 s").font(.caption2).foregroundColor(.secondary)
+            }
+            .offset(y: 16)
+        }
     }
 }

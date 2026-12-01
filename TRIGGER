@@ -1,1 +1,1 @@
-10 clear go messages, undo, adjust
+11 start screen with radio sound

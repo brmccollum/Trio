@@ -194,6 +194,7 @@ struct VideoReviewView: View {
     @State private var clip: ClipState = .idle
     @State private var shareItem: SharedClip?
     @State private var scrubbingTimeline = false
+    @State private var adjustingStart = false
     @AppStorage("clipSeconds") private var clipSeconds = 2.0
     @AppStorage("clipSlowdown") private var clipSlowdown = 4.0
 
@@ -233,6 +234,10 @@ struct VideoReviewView: View {
         .onDisappear { scrubber.pause() }
         .sheet(item: $shareItem) { item in
             ActivityView(items: [item.url])
+        }
+        .sheet(isPresented: $adjustingStart) {
+            AdjustStartView(timer: timer, raceID: raceID)
+                .environment(\.colorScheme, .light)
         }
     }
 
@@ -372,6 +377,16 @@ struct VideoReviewView: View {
                 .frame(height: 40)
                 .liquidBackground(tint: .black, cornerRadius: 20)
             Spacer()
+            Button {
+                adjustingStart = true
+            } label: {
+                Label("Start", systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .liquidBackground(tint: .black, cornerRadius: 20)
+            }
             if zoom > 1 {
                 Text("\(String(format: "%.1f", zoom))×")
                     .font(.caption.weight(.bold).monospacedDigit())

@@ -138,7 +138,7 @@ struct RaceDetailView: View {
             AdjustStartView(timer: timer, raceID: raceID)
         }
         .sheet(isPresented: $hearing) {
-            GoSoundView(timer: timer, raceID: raceID)
+            AdjustStartView(timer: timer, raceID: raceID)
         }
         .fullScreenCover(isPresented: $reviewing) {
             VideoReviewView(timer: timer, raceID: raceID)
@@ -146,23 +146,26 @@ struct RaceDetailView: View {
     }
 }
 
-/// Shifts every time in a race at once, for a START tapped late (say on a radio "go") or early.
+/// Shifts every time in a race at once, for a START tapped late or early. When the radio "go" was
+/// saved, shows it as a waveform with the start marked, so the start can be placed on the word by eye
+/// and by ear.
 struct AdjustStartView: View {
     @ObservedObject var timer: RaceTimer
     let raceID: UUID
     @Environment(\.dismiss) private var dismiss
     @State private var delta = 0.0
+    @StateObject private var clip = SoundClip()
 
     var body: some View {
         NavigationStack {
-            Group {
+            ScrollView {
                 if let race = timer.race(id: raceID) {
                     content(race)
                 } else {
                     Text("This race was deleted.").foregroundColor(.secondary)
                 }
             }
-            .navigationTitle("Adjust start")
+            .navigationTitle("Start")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -177,34 +180,96 @@ struct AdjustStartView: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .onDisappear { clip.stop() }
     }
 
     private func content(_ race: Race) -> some View {
         VStack(spacing: 18) {
-            Text("START tapped late? Add the delay and every time gets that much longer. Tapped early? Take it off.")
+            if let file = race.goSound, let clipStart = race.soundStartRaceTime {
+                soundSection(race, file: file, clipStart: clipStart)
+            }
+            Text(race.goSound == nil
+                 ? "START tapped late? Add the delay and every time gets that much longer. Tapped early? Take it off."
+                 : "Move the start by hundredths, or drag on the sound. Every time in this race moves with it.")
                 .font(.callout)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             Text(String(format: "%+.2f s", delta))
-                .font(.system(size: 52, weight: .bold, design: .monospaced))
+                .font(.system(size: 46, weight: .bold, design: .monospaced))
             HStack(spacing: 8) {
                 step("−0.1", -0.1)
                 step("−0.01", -0.01)
                 step("+0.01", 0.01)
                 step("+0.1", 0.1)
             }
+            Text("+ means the real start was earlier, so times get longer")
+                .font(.caption)
+                .foregroundColor(.secondary)
             if let first = race.splits.first {
                 Text("First finish \(formatTime(first)) → \(formatTime(first + delta))")
                     .font(.headline.monospacedDigit())
             }
             if let total = race.startAdjust, total != 0 {
-                Text(String(format: "Already adjusted %+.2f s", total))
+                Text(String(format: "Already adjusted by hand %+.2f s", total))
                     .font(.footnote)
                     .foregroundColor(.orange)
             }
+            if race.goCorrection != nil {
+                Button("Undo the radio GO move, keep my tap") {
+                    timer.undoHeardGo(raceID: raceID)
+                    delta = 0
+                }
+                .font(.footnote.weight(.semibold))
+            }
         }
         .padding()
+    }
+
+    // MARK: Sound
+
+    private func soundSection(_ race: Race, file: String, clipStart: Double) -> some View {
+        // Clip time x is race time clipStart + x, so the start (race time 0, moved earlier by delta)
+        // sits at x = -clipStart - delta.
+        let startMark = -clipStart - delta
+        var marks = [SoundWaveform.Mark(time: startMark, color: Neon.line, label: "start")]
+        if race.heardGo == true, let heard = race.goSoundOffset, abs(heard - startMark) > 0.005 {
+            marks.append(.init(time: heard, color: .green, label: "go"))
+        }
+        if let heard = race.goSoundOffset, let tap = race.goCorrection {
+            marks.append(.init(time: heard + tap, color: .orange, label: "tap"))
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Radio around the start")
+                .font(.headline)
+            TimelineView(.animation(paused: !clip.isPlaying)) { _ in
+                SoundWaveform(peaks: clip.peaks, duration: clip.duration, marks: marks,
+                              playhead: clip.isPlaying ? clip.currentTime : nil) { x in
+                    delta = ((-clipStart - x) * 100).rounded() / 100
+                }
+            }
+            .frame(height: 130)
+            .padding(.bottom, 14)
+            Text("Pink is where the clock starts. Drag on the sound to move it onto the start of the word.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                Button {
+                    clip.play(from: 0)
+                } label: {
+                    Label("Play", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                Button {
+                    clip.play(from: max(0, startMark - 0.4))
+                } label: {
+                    Label("Play at start", systemImage: "play.circle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .onAppear { clip.load(Store.soundURL(file)) }
     }
 
     private func step(_ title: String, _ amount: Double) -> some View {

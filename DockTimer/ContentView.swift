@@ -78,7 +78,7 @@ struct ContentView: View {
         .onChange(of: listenForGo) { _ in updateListening() }
         .onChange(of: timer.phase) { _ in updateListening() }
         .sheet(item: $hearing) { target in
-            GoSoundView(timer: timer, raceID: target.id)
+            AdjustStartView(timer: timer, raceID: target.id)
         }
         .onChange(of: mode) { newMode in
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
@@ -316,7 +316,10 @@ struct ContentView: View {
         let name = "\(raceID.uuidString).caf"
         Task { @MainActor in
             if let offset = await listener.saveSound(around: onsetUptime, to: Store.soundURL(name)) {
-                timer.attachGoSound(raceID: raceID, file: name, offset: offset)
+                // Place the clip on the race clock as it stands now (after any move to the "go").
+                let clipStart = Clock.continuousTime(forEventUptime: onsetUptime - offset)
+                    - (timer.current?.id == raceID ? timer.startTime : Clock.continuousTime(forEventUptime: onsetUptime))
+                timer.attachGoSound(raceID: raceID, file: name, offset: offset, clipStart: clipStart)
             }
         }
     }

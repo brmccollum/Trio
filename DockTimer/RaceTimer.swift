@@ -24,6 +24,9 @@ struct Race: Identifiable, Codable, Equatable {
     var goSoundOffset: Double?
     /// The word was recognised but its exact start wasn't found; the start is an estimate.
     var goEstimated: Bool?
+    /// Race time of the first moment of the saved radio sound. Moves with every start correction,
+    /// so the sound always lines up with the race clock.
+    var goSoundStart: Double?
 }
 
 enum Clock {
@@ -120,6 +123,7 @@ final class RaceTimer: ObservableObject {
             let shift = startTime - start
             startTime = start
             race.splits = race.splits.map { $0 + shift }
+            race.goSoundStart = race.goSoundStart.map { $0 + shift }
             if heardGo {
                 race.heardGo = true
                 race.goEstimated = estimated ? true : nil
@@ -152,6 +156,7 @@ final class RaceTimer: ObservableObject {
         update(raceID) { race in
             race.splits = race.splits.map { $0 + delta }
             race.videoStart = race.videoStart.map { $0 + delta }
+            race.goSoundStart = race.goSoundStart.map { $0 + delta }
             race.startAdjust = (race.startAdjust ?? 0) + delta
         }
     }
@@ -266,16 +271,18 @@ final class RaceTimer: ObservableObject {
         update(raceID) { r in
             r.splits = r.splits.map { $0 - moved }
             r.videoStart = r.videoStart.map { $0 - moved }
+            r.goSoundStart = r.goSoundStart.map { $0 - moved }
             r.goCorrection = nil
             r.heardGo = nil
             r.goEstimated = nil
         }
     }
 
-    func attachGoSound(raceID: UUID, file: String, offset: Double) {
+    func attachGoSound(raceID: UUID, file: String, offset: Double, clipStart: Double) {
         let found = update(raceID) {
             $0.goSound = file
             $0.goSoundOffset = offset
+            $0.goSoundStart = clipStart
         }
         if !found { try? FileManager.default.removeItem(at: Store.soundURL(file)) }
     }
@@ -303,6 +310,11 @@ final class RaceTimer: ObservableObject {
 extension Race {
     /// A race goes into history if it has a finish, or a video to pick finishes from.
     var isWorthKeeping: Bool { !splits.isEmpty || video != nil }
+
+    /// Race time of the start of the saved radio sound (works out older saves too).
+    var soundStartRaceTime: Double? {
+        goSoundStart ?? goSoundOffset.map { (startAdjust ?? 0) - $0 }
+    }
 }
 
 enum Store {
