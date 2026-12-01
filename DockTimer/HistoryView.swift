@@ -49,7 +49,6 @@ struct RaceDetailView: View {
     let raceID: UUID
     @State private var reviewing = false
     @State private var adjusting = false
-    @State private var hearing = false
 
     var body: some View {
         if let race = timer.race(id: raceID) {
@@ -70,32 +69,18 @@ struct RaceDetailView: View {
 
     private func detail(_ race: Race) -> some View {
         List {
-            if race.heardGo == true {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(race.goEstimated == true
-                          ? "Started on the radio GO (estimated: check with Hear it)"
-                          : race.goCorrection.map { String(format: "Started on the radio GO. Your tap was %.2f s later and was moved back.", $0) }
-                          ?? "Started on the radio GO.", systemImage: "ear")
-                        .foregroundColor(race.goEstimated == true ? .orange : .green)
-                    HStack(spacing: 16) {
-                        if race.goSound != nil {
-                            Button("Hear it") { hearing = true }
-                        }
-                        if race.goCorrection != nil {
-                            Button("Undo, keep my tap") { timer.undoHeardGo(raceID: raceID) }
-                        }
-                    }
-                    .buttonStyle(.borderless)
-                }
-                .font(.footnote.weight(.semibold))
+            if let message = race.startDescription {
+                Label(message, systemImage: "ear")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(race.goEstimated == true ? .orange : .green)
             }
             Button {
                 adjusting = true
             } label: {
-                Label("Adjust start…", systemImage: "clock.arrow.circlepath")
+                Label(race.goSound != nil ? "Hear & adjust start…" : "Adjust start…", systemImage: "clock.arrow.circlepath")
                     .font(.footnote.weight(.semibold))
             }
-            if race.linkedStart == true || (race.startAdjust ?? 0) != 0 {
+            if race.linkedStart == true || (race.goSound == nil && (race.startAdjust ?? 0) != 0) {
                 HStack(spacing: 10) {
                     if race.linkedStart == true {
                         Label("Started from the start line", systemImage: "link").foregroundColor(.green)
@@ -137,9 +122,7 @@ struct RaceDetailView: View {
         .sheet(isPresented: $adjusting) {
             AdjustStartView(timer: timer, raceID: raceID)
         }
-        .sheet(isPresented: $hearing) {
-            AdjustStartView(timer: timer, raceID: raceID)
-        }
+
         .fullScreenCover(isPresented: $reviewing) {
             VideoReviewView(timer: timer, raceID: raceID)
         }
@@ -176,7 +159,7 @@ struct AdjustStartView: View {
                         timer.adjustStart(raceID: raceID, by: delta)
                         dismiss()
                     }
-                    .disabled(delta == 0)
+                    .disabled(abs(delta) < 0.0005)
                 }
             }
         }
@@ -209,17 +192,10 @@ struct AdjustStartView: View {
                 Text("First finish \(formatTime(first)) → \(formatTime(first + delta))")
                     .font(.headline.monospacedDigit())
             }
-            if let total = race.startAdjust, total != 0 {
+            if race.goSound == nil, let total = race.startAdjust, total != 0 {
                 Text(String(format: "Already adjusted by hand %+.2f s", total))
                     .font(.footnote)
                     .foregroundColor(.orange)
-            }
-            if race.goCorrection != nil {
-                Button("Undo the radio GO move, keep my tap") {
-                    timer.undoHeardGo(raceID: raceID)
-                    delta = 0
-                }
-                .font(.footnote.weight(.semibold))
             }
         }
         .padding()
@@ -231,13 +207,15 @@ struct AdjustStartView: View {
         // Clip time x is race time clipStart + x, so the start (race time 0, moved earlier by delta)
         // sits at x = -clipStart - delta.
         let startMark = -clipStart - delta
-        var marks = [SoundWaveform.Mark(time: startMark, color: Neon.line, label: "start")]
-        if race.heardGo == true, let heard = race.goSoundOffset, abs(heard - startMark) > 0.005 {
-            marks.append(.init(time: heard, color: .green, label: "go"))
+        var marks: [SoundWaveform.Mark] = []
+        if let go = race.goSoundOffset {
+            marks.append(.init(time: go, color: .green, label: "go"))
         }
-        if let heard = race.goSoundOffset, let tap = race.goCorrection {
-            marks.append(.init(time: heard + tap, color: .orange, label: "tap"))
+        if let tap = race.tapInSound {
+            marks.append(.init(time: tap, color: .orange, label: "tap"))
         }
+        // The start last, so it draws on top.
+        marks.append(.init(time: startMark, color: Neon.line, label: "start"))
         return VStack(alignment: .leading, spacing: 10) {
             Text("Radio around the start")
                 .font(.headline)
@@ -249,9 +227,33 @@ struct AdjustStartView: View {
             }
             .frame(height: 130)
             .padding(.bottom, 14)
-            Text("Pink is where the clock starts. Drag on the sound to move it onto the start of the word.")
+            Text("Pink is where the clock starts. Green is where the radio GO began; orange is where you tapped. Drag on the sound to move the start anywhere.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                if let go = race.goSoundOffset {
+                    Button {
+                        delta = -clipStart - go
+                    } label: {
+                        Text("Start on the radio GO")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.green)
+                }
+                if let tap = race.tapInSound {
+                    Button {
+                        delta = -clipStart - tap
+                    } label: {
+                        Text("Start on my tap")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.orange)
+                }
+            }
             HStack(spacing: 10) {
                 Button {
                     clip.play(from: 0)

@@ -27,6 +27,8 @@ struct Race: Identifiable, Codable, Equatable {
     /// Race time of the first moment of the saved radio sound. Moves with every start correction,
     /// so the sound always lines up with the race clock.
     var goSoundStart: Double?
+    /// Where START was tapped by hand, as a time in the radio clip (kept even if the start is moved).
+    var goTapClipTime: Double?
 }
 
 enum Clock {
@@ -261,28 +263,12 @@ final class RaceTimer: ObservableObject {
         return place
     }
 
-    /// Puts the start back where START was tapped, undoing the move to the heard "go".
-    func undoHeardGo(raceID: UUID) {
-        guard let race = race(id: raceID), let moved = race.goCorrection else { return }
-        if current?.id == raceID {
-            startTime += moved
-            if phase == .stopped { stoppedElapsed -= moved }
-        }
-        update(raceID) { r in
-            r.splits = r.splits.map { $0 - moved }
-            r.videoStart = r.videoStart.map { $0 - moved }
-            r.goSoundStart = r.goSoundStart.map { $0 - moved }
-            r.goCorrection = nil
-            r.heardGo = nil
-            r.goEstimated = nil
-        }
-    }
-
     func attachGoSound(raceID: UUID, file: String, offset: Double, clipStart: Double) {
         let found = update(raceID) {
             $0.goSound = file
             $0.goSoundOffset = offset
             $0.goSoundStart = clipStart
+            $0.goTapClipTime = $0.goCorrection.map { offset + $0 }
         }
         if !found { try? FileManager.default.removeItem(at: Store.soundURL(file)) }
     }
@@ -315,6 +301,43 @@ extension Race {
     var soundStartRaceTime: Double? {
         goSoundStart ?? goSoundOffset.map { (startAdjust ?? 0) - $0 }
     }
+
+    // MARK: Where the start is, relative to the radio sound
+
+    /// The clock's start as a time in the saved radio clip.
+    var startInSound: Double? { soundStartRaceTime.map { -$0 } }
+
+    /// The hand tap as a time in the saved radio clip.
+    var tapInSound: Double? {
+        goTapClipTime ?? (goSoundOffset.flatMap { offset in goCorrection.map { offset + $0 } })
+    }
+
+    /// One plain sentence about where the start is, for races where a radio "go" was heard.
+    var startDescription: String? {
+        guard heardGo == true || goSound != nil else { return nil }
+        if goEstimated == true {
+            return "Radio GO heard, but its exact start wasn't clear. Check it with Hear & adjust start."
+        }
+        guard let start = startInSound, let go = goSoundOffset else {
+            // The sound is still being saved.
+            if let moved = goCorrection {
+                return String(format: "Radio GO heard. Your START moved back %.2f s to the start of the word.", moved)
+            }
+            return "Radio GO heard. Clock started at the start of the word."
+        }
+        let tolerance = 0.006
+        if abs(start - go) < tolerance {
+            if let tap = tapInSound {
+                return String(format: "Start is on the radio GO. Your tap was %.2f s later.", tap - go)
+            }
+            return "Start is on the radio GO."
+        }
+        if let tap = tapInSound, abs(start - tap) < tolerance {
+            return String(format: "Start is on your tap, %.2f s after the radio GO.", tap - go)
+        }
+        return String(format: "Start set by hand, %+.2f s from the radio GO.", start - go)
+    }
+
 }
 
 enum Store {

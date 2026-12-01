@@ -29,11 +29,13 @@ The time shown on each frame is that frame's own capture time on the race clock,
 
 When the starter says "go" over the walkie-talkie, Dock Timer can hear it through the phone's microphone and start the clock at the instant the word began.
 
-1. Before the race, tap **Listen for Go** (next to History). It turns green and pulses with the sound it hears, and shows the last words it recognised. Wear the radio close to the phone.
+Listen for Go is in **Video** mode only.
+
+1. Before the race, tap **Listen for Go** (next to History, in Video mode). It turns green and pulses with the sound it hears, and shows the last words it recognised. Wear the radio close to the phone.
 2. When "go" comes over the radio, whenever the starter decides, the clock starts by itself, back-dated to the start of the word. Speech recognition takes a moment to notice the word; the clock doesn't wait for it.
 3. If you tap START yourself as usual, it still listens for a few seconds and moves your start back to the "go". The screen then shows how late your tap was.
-4. Every time it hears "go", a box under the clock says what it did: "Your START moved back 0.25 s to the start of the word", "Clock started at the start of the word", or that it heard "go" but changed nothing. **Undo, keep my tap** puts your own tap back.
-5. After the race, **Hear it** or **Adjust start** opens the Start screen: the radio sound around the "go" as a waveform, a pink line where the clock starts and an orange one where you tapped. Drag on the sound to put the pink line on the start of the word, or nudge it by hundredths, and play it to check. **Apply** moves every time in the race (and its video). The same screen opens from the race in History and from the **Start** button while reviewing finish video.
+4. A box under the clock says where the start is: "Start is on the radio GO. Your tap was 0.25 s later", "Start is on your tap", or "Start set by hand".
+5. **Hear & adjust start** opens the Start page, where everything about the start is changed: the radio sound as a waveform with green (where "go" began), orange (your tap) and pink (where the clock starts). **Start on the radio GO** and **Start on my tap** put the start on either, so you can always go back; or drag on the sound, or nudge by hundredths, and play it to check. **Apply** moves every time in the race (and its video). The same page opens from the race in History and from the **Start** button while reviewing finish video.
 
 It stays on for every race until you turn it off. It only acts on a "go" before the race or in the first seconds after START, never once a boat has finished, so shouting "go!" mid-race does nothing. The first time, iPhone asks to allow the microphone and speech recognition. Recognition runs on the phone where the phone supports it.
 

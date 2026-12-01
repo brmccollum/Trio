@@ -19,7 +19,6 @@ struct ContentView: View {
     @StateObject private var link = StartLink()
     @StateObject private var listener = GoListener()
     @AppStorage("listenForGo") private var listenForGo = false
-    @State private var hearing: ReviewTarget?
     /// A short note when a "go" was heard but changed nothing.
     @State private var goNotice: String?
     @State private var showLink = false
@@ -77,11 +76,9 @@ struct ContentView: View {
         }
         .onChange(of: listenForGo) { _ in updateListening() }
         .onChange(of: timer.phase) { _ in updateListening() }
-        .sheet(item: $hearing) { target in
-            AdjustStartView(timer: timer, raceID: target.id)
-        }
         .onChange(of: mode) { newMode in
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
+            updateListening()
         }
     }
 
@@ -128,7 +125,11 @@ struct ContentView: View {
 
                 switch timer.phase {
                 case .idle:
-                    listenButton
+                    if mode == .video {
+                        listenButton
+                    } else {
+                        controlLabel("Reset", color: .gray).opacity(0.3)
+                    }
                 case .running:
                     // Hold, not tap, so a stray touch or a raindrop can't end the race.
                     controlLabel("Hold to STOP", color: .red)
@@ -156,71 +157,46 @@ struct ContentView: View {
         .padding(.vertical, 8)
     }
 
-    /// Where the start came from, what the radio "go" did, and the controls to check or change it.
+    /// Where the start is, in plain words, and one button to the Start page where it can all be changed.
     @ViewBuilder
     private func startNote(_ race: Race) -> some View {
-        VStack(spacing: 6) {
-            if race.heardGo == true {
-                HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            if let message = race.startDescription {
+                HStack(alignment: .top, spacing: 8) {
                     Image(systemName: race.goEstimated == true ? "ear.trianglebadge.exclamationmark" : "ear.fill")
-                    Text(heardGoMessage(race))
+                    Text(message)
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
                 .foregroundColor(race.goEstimated == true ? .orange : .green)
-                HStack(spacing: 8) {
-                    if race.goSound != nil {
-                        smallButton("Hear it", systemImage: "play.fill") { hearing = ReviewTarget(id: race.id) }
-                    }
-                    if race.goCorrection != nil {
-                        smallButton("Undo, keep my tap", systemImage: "arrow.uturn.backward") {
-                            timer.undoHeardGo(raceID: race.id)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
             }
             if let notice = goNotice {
                 Text(notice)
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if race.linkedStart == true {
                 Label("Started from the start line", systemImage: "link")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.green)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let adjust = race.startAdjust, adjust != 0 {
+            if race.goSound == nil, let adjust = race.startAdjust, adjust != 0 {
                 Text(String(format: "Start adjusted by hand %+.2f s", adjust))
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundColor(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if timer.phase == .stopped {
-                HStack {
-                    smallButton("Adjust start", systemImage: "clock.arrow.circlepath") {
-                        adjusting = ReviewTarget(id: race.id)
-                    }
-                    Spacer(minLength: 0)
+            if race.goSound != nil || timer.phase == .stopped {
+                smallButton(race.goSound != nil ? "Hear & adjust start" : "Adjust start",
+                            systemImage: "clock.arrow.circlepath") {
+                    adjusting = ReviewTarget(id: race.id)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(Color.gray.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func heardGoMessage(_ race: Race) -> String {
-        if race.goEstimated == true {
-            return "Radio GO heard, but its exact start wasn't clear. Clock started about 0.6 s before it was recognised. Check with Hear it."
-        }
-        if let moved = race.goCorrection {
-            return String(format: "Radio GO heard. Your START moved back %.2f s to the start of the word.", moved)
-        }
-        return "Radio GO heard. Clock started at the start of the word."
     }
 
     private func smallButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -271,7 +247,7 @@ struct ContentView: View {
 
     /// Listens before the race, and for a few seconds after a hand START so the "go" can correct it.
     private func updateListening() {
-        let wanted = listenForGo && (timer.phase == .idle || (timer.phase == .running
+        let wanted = listenForGo && mode == .video && (timer.phase == .idle || (timer.phase == .running
             && (timer.current?.splits.isEmpty ?? false) && Clock.continuous() - timer.startTime < 4))
         if wanted {
             listener.start()
@@ -291,7 +267,7 @@ struct ContentView: View {
         let start = Clock.continuousTime(forEventUptime: onsetUptime)
         switch timer.phase {
         case .idle:
-            guard listenForGo else { return }
+            guard listenForGo, mode == .video else { return }
             goNotice = nil
             remoteStart(at: start, heardGo: true, estimated: estimated)
         case .running:
