@@ -1,8 +1,15 @@
 name: Build Dock Timer
 run-name: Build Dock Timer (${{ github.ref_name }})
 
+# Runs by hand in a repository that has the six secrets, or when TRIGGER changes on the
+# docktimer branch of the Trio fork (which already has them, the same way Clods builds).
 on:
   workflow_dispatch:
+  push:
+    branches: [docktimer]
+    paths:
+      - "TRIGGER"
+      - ".github/workflows/build.yml"
 
 env:
   TEAMID: ${{ secrets.TEAMID }}
@@ -15,8 +22,15 @@ env:
 jobs:
   build:
     name: Build
-    runs-on: macos-26
+    # Intel runner plus an explicit Xcode 26, the combination the Clods build is known to work on.
+    runs-on: macos-15-intel
     steps:
+      - name: Select Xcode version
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select --switch "$XCODE/Contents/Developer"
+
       - name: Checkout Repo
         uses: actions/checkout@v5
 
