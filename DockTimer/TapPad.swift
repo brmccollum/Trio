@@ -56,7 +56,8 @@ final class TapPadUIView: UIView {
     private func feedback() {
         haptic.impactOccurred()
         haptic.prepare()
-        backgroundColor = .white
+        // A see-through pad (video mode) gets a softer flash so the picture isn't blanked out.
+        backgroundColor = baseColor == .clear ? UIColor.white.withAlphaComponent(0.45) : .white
         // .allowUserInteraction matters: without it the pad would ignore touches during the flash.
         UIView.animate(withDuration: 0.15, delay: 0,
                        options: [.allowUserInteraction, .beginFromCurrentState]) {

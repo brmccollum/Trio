@@ -9,6 +9,8 @@ final class FrameScrubber: ObservableObject {
     @Published private(set) var index = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoading = true
+    /// Picture shape as displayed (upright), for placing the finish line.
+    @Published private(set) var videoSize = CGSize(width: 1080, height: 1920)
     private(set) var isLoaded = false
 
     private var videoStart = 0.0
@@ -36,7 +38,17 @@ final class FrameScrubber: ObservableObject {
         player.actionAtItemEnd = .pause
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
         Task {
-            frames = await Self.frameTimes(of: AVURLAsset(url: url))
+            let asset = AVURLAsset(url: url)
+            if let track = try? await asset.loadTracks(withMediaType: .video).first,
+               let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) {
+                let upright = CGRect(origin: .zero, size: size).applying(transform)
+                videoSize = CGSize(width: abs(upright.width), height: abs(upright.height))
+            }
+            frames = await Self.frameTimes(of: asset)
+            // A seek sent before the player is ready is dropped, which left the first frame on screen.
+            for _ in 0..<100 where player.currentItem?.status != .readyToPlay {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
             isLoading = false
             if let raceTime { show(raceTime: raceTime) } else { show(frame: 0) }
         }
@@ -163,178 +175,224 @@ struct VideoReviewView: View {
     let raceID: UUID
     @Environment(\.dismiss) private var dismiss
     @StateObject private var scrubber = FrameScrubber()
+    @AppStorage("finishLine") private var defaultLine = FinishLine()
     @State private var selected: Int?
     @State private var dragStartFrame: Int?
+    @State private var zoom: CGFloat = 1
+    @State private var zoomAtPinchStart: CGFloat = 1
 
     private var race: Race? { timer.race(id: raceID) }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let race, let file = race.video {
-                    review(race)
-                        .onAppear {
-                            selected = race.splits.isEmpty ? nil : 0
-                            scrubber.load(url: Store.videoURL(file), videoStart: race.videoStart ?? 0,
-                                          showing: race.splits.first)
-                        }
-                } else {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let race, let file = race.video {
+                VStack(spacing: 0) {
+                    videoArea(race, file: file)
+                    controls(race)
+                }
+                .onAppear {
+                    selected = race.splits.isEmpty ? nil : 0
+                    scrubber.load(url: Store.videoURL(file), videoStart: race.videoStart ?? 0,
+                                  showing: race.splits.first)
+                }
+            } else {
+                VStack(spacing: 16) {
                     Text("This race has no video.").foregroundColor(.secondary)
-                }
-            }
-            .navigationTitle("Finish video")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
-                }
-                if let file = race?.video {
-                    ToolbarItem(placement: .primaryAction) {
-                        ShareLink(item: Store.videoURL(file))
-                    }
                 }
             }
         }
+        .environment(\.colorScheme, .dark)
         .onDisappear { scrubber.pause() }
     }
 
-    private func review(_ race: Race) -> some View {
-        VStack(spacing: 0) {
-            PlayerView(player: scrubber.player)
-                .overlay {
-                    if scrubber.isLoading {
-                        ProgressView("Reading frames…")
-                            .tint(.white)
-                            .foregroundColor(.white)
+    // MARK: Picture
+
+    private func lineBinding(_ race: Race) -> Binding<FinishLine> {
+        Binding(
+            get: { race.line ?? defaultLine },
+            set: { timer.setLine(raceID: raceID, line: $0) }
+        )
+    }
+
+    private func videoArea(_ race: Race, file: String) -> some View {
+        GeometryReader { geo in
+            let rect = AVMakeRect(aspectRatio: scrubber.videoSize, insideRect: CGRect(origin: .zero, size: geo.size))
+            let mid = (race.line ?? defaultLine).midpoint
+            // Zoom in on the finish line itself.
+            let anchor = UnitPoint(x: (rect.minX + rect.width * mid.x) / max(geo.size.width, 1),
+                                   y: (rect.minY + rect.height * mid.y) / max(geo.size.height, 1))
+            ZStack {
+                PlayerView(player: scrubber.player)
+                // The ends can be dragged only unzoomed, so a jog never moves the line by accident.
+                FinishLineOverlay(line: lineBinding(race), videoSize: scrubber.videoSize, editable: zoom == 1)
+            }
+            .scaleEffect(zoom, anchor: anchor)
+        }
+        .clipped()
+        .contentShape(Rectangle())
+        // Drag sideways to jog, about one frame per 6 points.
+        .gesture(
+            DragGesture(minimumDistance: 4)
+                .onChanged { drag in
+                    let start = dragStartFrame ?? scrubber.index
+                    dragStartFrame = start
+                    scrubber.show(frame: start + Int(drag.translation.width / 6))
+                }
+                .onEnded { _ in dragStartFrame = nil }
+        )
+        .simultaneousGesture(
+            MagnificationGesture()
+                .onChanged { zoom = min(max(1, zoomAtPinchStart * $0), 8) }
+                .onEnded { _ in zoomAtPinchStart = zoom }
+        )
+        .onTapGesture(count: 2) {
+            withAnimation(.easeOut(duration: 0.2)) { zoom = zoom > 1 ? 1 : 3 }
+            zoomAtPinchStart = zoom
+        }
+        .overlay {
+            if scrubber.isLoading {
+                ProgressView("Reading frames…").tint(.white).foregroundColor(.white)
+            }
+        }
+        .overlay(alignment: .top) { topBar(file: file) }
+    }
+
+    private func topBar(file: String) -> some View {
+        HStack {
+            Button("Done") { dismiss() }
+                .font(.headline)
+                .foregroundColor(.white)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .liquidBackground(tint: .black, cornerRadius: 20)
+            Spacer()
+            if zoom > 1 {
+                Text("\(String(format: "%.1f", zoom))×")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .liquidBackground(tint: .black, cornerRadius: 14)
+            }
+            Spacer()
+            ShareLink(item: Store.videoURL(file)) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .frame(width: 40, height: 40)
+                    .liquidBackground(tint: .black, cornerRadius: 20)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+
+    // MARK: Controls
+
+    private func controls(_ race: Race) -> some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(formatPrecise(scrubber.raceTime))
+                    .font(.system(size: 30, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white)
+                Spacer()
+                if !scrubber.frames.isEmpty {
+                    Text("frame \(scrubber.index + 1)/\(scrubber.frames.count) · \(Int(scrubber.frameRate.rounded())) fps")
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.gray)
+                }
+            }
+            HStack(spacing: 8) {
+                stepButton("−10") { scrubber.step(-10) }
+                stepButton("−1") { scrubber.step(-1) }
+                Button {
+                    scrubber.togglePlay()
+                } label: {
+                    Image(systemName: scrubber.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.title3.weight(.bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .liquidBackground(tint: .blue, cornerRadius: 12)
+                }
+                stepButton("+1") { scrubber.step(1) }
+                stepButton("+10") { scrubber.step(10) }
+            }
+            HStack(spacing: 8) {
+                if let selected, race.splits.indices.contains(selected) {
+                    Button {
+                        self.selected = timer.setSplit(raceID: raceID, index: selected, to: scrubber.raceTime)
+                    } label: {
+                        actionLabel("Move #\(selected + 1) here", tint: .orange)
                     }
                 }
-                // Drag sideways anywhere on the picture to jog: about one frame per 6 points.
-                .gesture(
-                    DragGesture(minimumDistance: 4)
-                        .onChanged { drag in
-                            let start = dragStartFrame ?? scrubber.index
-                            dragStartFrame = start
-                            scrubber.show(frame: start + Int(drag.translation.width / 6))
-                        }
-                        .onEnded { _ in dragStartFrame = nil }
-                )
-                .frame(maxHeight: .infinity)
-
-            frameReadout
-            stepButtons
-            actionButtons(race)
-            splitList(race)
-                .frame(height: 210)
-        }
-    }
-
-    // Below the picture, so it never hides a bow.
-    private var frameReadout: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(formatPrecise(scrubber.raceTime))
-                .font(.system(size: 34, weight: .bold, design: .monospaced))
-            Spacer()
-            if !scrubber.frames.isEmpty {
-                Text("frame \(scrubber.index + 1)/\(scrubber.frames.count) · \(Int(scrubber.frameRate.rounded())) fps")
-                    .font(.caption.monospacedDigit())
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-    }
-
-    private var stepButtons: some View {
-        HStack(spacing: 8) {
-            stepButton("−10") { scrubber.step(-10) }
-            stepButton("−1") { scrubber.step(-1) }
-            Button {
-                scrubber.togglePlay()
-            } label: {
-                Image(systemName: scrubber.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2.weight(.bold))
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Color.blue)
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-            stepButton("+1") { scrubber.step(1) }
-            stepButton("+10") { scrubber.step(10) }
-        }
-        .disabled(scrubber.frames.isEmpty)
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-    }
-
-    private func stepButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.title3.weight(.bold).monospacedDigit())
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Color.gray.opacity(0.25))
-                .foregroundColor(.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-    }
-
-    private func actionButtons(_ race: Race) -> some View {
-        HStack(spacing: 8) {
-            if let selected, race.splits.indices.contains(selected) {
                 Button {
-                    self.selected = timer.setSplit(raceID: raceID, index: selected, to: scrubber.raceTime)
+                    selected = timer.addSplit(raceID: raceID, time: scrubber.raceTime)
                 } label: {
-                    actionLabel("Move #\(selected + 1) to this frame", color: .orange)
+                    actionLabel("Add finish here", tint: .green)
                 }
             }
-            Button {
-                selected = timer.addSplit(raceID: raceID, time: scrubber.raceTime)
-            } label: {
-                actionLabel("Add finish here", color: .green)
-            }
+            finishChips(race)
         }
         .disabled(scrubber.frames.isEmpty)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
 
-    private func actionLabel(_ text: String, color: Color) -> some View {
+    private func stepButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.title3.weight(.bold).monospacedDigit())
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .liquidBackground(tint: .white, cornerRadius: 12)
+        }
+    }
+
+    private func actionLabel(_ text: String, tint: Color) -> some View {
         Text(text)
             .font(.headline)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(color)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(tint.opacity(0.85))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func splitList(_ race: Race) -> some View {
-        List {
-            ForEach(Array(race.splits.enumerated()), id: \.offset) { index, time in
-                Button {
-                    selected = index
-                    scrubber.show(raceTime: time)
-                } label: {
-                    SplitRow(place: index + 1, time: time, previous: index > 0 ? race.splits[index - 1] : nil)
-                        .foregroundColor(.primary)
+    /// Finishes as a row of chips: tap one to jump to its frame, press and hold to delete it.
+    private func finishChips(_ race: Race) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if race.splits.isEmpty {
+                    Text("No finishes yet. Put the bow on the line and tap Add finish here.")
+                        .font(.footnote)
+                        .foregroundColor(.gray)
+                        .frame(height: 40)
                 }
-                .listRowBackground(selected == index ? Color.orange.opacity(0.25) : Color.clear)
-            }
-            .onDelete { offsets in
-                for index in offsets.sorted(by: >) {
-                    timer.deleteSplit(raceID: raceID, index: index)
+                ForEach(Array(race.splits.enumerated()), id: \.offset) { index, time in
+                    Button {
+                        selected = index
+                        scrubber.show(raceTime: time)
+                    } label: {
+                        Text("\(index + 1)  \(formatTime(time))")
+                            .font(.system(size: 17, weight: .bold, design: .monospaced))
+                            .foregroundColor(selected == index ? .black : .white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(selected == index ? Neon.line : Color.white.opacity(0.12))
+                            .clipShape(Capsule())
+                    }
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            timer.deleteSplit(raceID: raceID, index: index)
+                            selected = nil
+                        } label: {
+                            Label("Delete finish \(index + 1)", systemImage: "trash")
+                        }
+                    }
                 }
-                selected = nil
-            }
-        }
-        .listStyle(.plain)
-        .overlay {
-            if race.splits.isEmpty {
-                Text("No finishes yet. Find the bow on the line and tap Add finish here.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding()
             }
         }
     }

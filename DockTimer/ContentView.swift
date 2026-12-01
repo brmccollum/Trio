@@ -15,17 +15,29 @@ struct ContentView: View {
     @AppStorage("timerMode") private var mode: TimerMode = .stopwatch
     @State private var showHistory = false
     @State private var review: ReviewTarget?
+    @AppStorage("finishLine") private var finishLine = FinishLine()
 
     var body: some View {
         GeometryReader { geo in
-            VStack(spacing: 0) {
-                header
-                if mode == .video {
-                    cameraPanel
-                } else {
-                    splitList
+            if mode == .video {
+                VStack(spacing: 0) {
+                    header
+                    // The camera fills everything below the header; the pad is glass laid over it.
+                    ZStack(alignment: .bottom) {
+                        cameraPanel
+                        glassPad
+                            .frame(height: geo.size.height * 0.36)
+                            .padding(10)
+                        FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
+                                          editable: timer.phase != .running && camera.status == .ready)
+                    }
                 }
-                pad.frame(height: geo.size.height * (mode == .video ? 0.4 : 0.5))
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    splitList
+                    pad.frame(height: geo.size.height * 0.5)
+                }
             }
         }
         .defersSystemGestures(on: .bottom)
@@ -53,7 +65,7 @@ struct ContentView: View {
 
             TimelineView(.animation(paused: timer.phase != .running)) { _ in
                 Text(formatTime(timer.elapsed()))
-                    .font(.system(size: 68, weight: .semibold, design: .monospaced))
+                    .font(.system(size: mode == .video ? 46 : 68, weight: .semibold, design: .monospaced))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
             }
@@ -101,7 +113,7 @@ struct ContentView: View {
         guard camera.isRecording else { return }
         camera.stopRecording { recording in
             guard let recording else { return }
-            timer.attachVideo(raceID: recording.raceID, file: recording.file, start: recording.start)
+            timer.attachVideo(raceID: recording.raceID, file: recording.file, start: recording.start, line: finishLine)
             // Straight to the finish frames, if that race is still the one on screen.
             if timer.current?.id == recording.raceID {
                 review = ReviewTarget(id: recording.raceID)
@@ -113,7 +125,7 @@ struct ContentView: View {
         Text(text)
             .font(.title3.weight(.bold))
             .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .frame(maxWidth: .infinity, minHeight: mode == .video ? 46 : 56)
             .background(color)
             .clipShape(RoundedRectangle(cornerRadius: 12))
     }
@@ -140,6 +152,7 @@ struct ContentView: View {
             switch camera.status {
             case .ready:
                 CameraPreview(session: camera.session)
+                    .allowsHitTesting(false)
             case .off, .starting:
                 ProgressView().tint(.white)
             case .noPermission:
@@ -151,7 +164,7 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .topLeading) { cameraBadge }
-        .overlay(alignment: .bottomTrailing) { lastFinish }
+        .overlay(alignment: .topTrailing) { lastFinish }
         .clipped()
     }
 
@@ -202,16 +215,45 @@ struct ContentView: View {
         case .stopped: label = "STOPPED"; color = .systemGray
         }
         return TapPad(color: color) { timestamp in
-            let starting = timer.phase == .idle
-            timer.tap(eventUptime: timestamp)
-            if starting, mode == .video, camera.status == .ready, let race = timer.current {
-                camera.startRecording(raceID: race.id, raceStart: timer.startTime)
-            }
+            handleTap(timestamp)
         }
         .overlay(
             Text(label)
                 .font(.system(size: 64, weight: .black))
                 .foregroundColor(.black.opacity(0.7))
+                .allowsHitTesting(false)
+        )
+    }
+}
+
+extension ContentView {
+    fileprivate func handleTap(_ timestamp: TimeInterval) {
+        let starting = timer.phase == .idle
+        timer.tap(eventUptime: timestamp)
+        if starting, mode == .video, camera.status == .ready, let race = timer.current {
+            camera.startRecording(raceID: race.id, raceStart: timer.startTime)
+        }
+    }
+
+    /// Video mode's pad: the same raw-touch surface, but see-through glass over the camera.
+    fileprivate var glassPad: some View {
+        let label: String
+        let tint: Color
+        switch timer.phase {
+        case .idle: label = "START"; tint = .green
+        case .running: label = "TAP"; tint = .orange
+        case .stopped: label = "STOPPED"; tint = .gray
+        }
+        return TapPad(color: .clear) { timestamp in
+            handleTap(timestamp)
+        }
+        .liquidBackground(tint: tint, cornerRadius: 32)
+        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .overlay(
+            Text(label)
+                .font(.system(size: 56, weight: .black))
+                .foregroundColor(.white.opacity(0.85))
+                .shadow(color: .black.opacity(0.5), radius: 6)
                 .allowsHitTesting(false)
         )
     }

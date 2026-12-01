@@ -13,6 +13,7 @@
 		D0C000000000000000000014 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000004 /* ContentView.swift */; };
 		D0C000000000000000000015 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000005 /* HistoryView.swift */; };
 		D0C000000000000000000017 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000007 /* VideoRecorder.swift */; };
+		D0C000000000000000000019 /* FinishLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000009 /* FinishLine.swift */; };
 		D0C000000000000000000018 /* VideoReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000008 /* VideoReviewView.swift */; };
 		D0C000000000000000000016 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000006 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -24,6 +25,7 @@
 		D0C000000000000000000004 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000005 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000007 /* VideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorder.swift; sourceTree = "<group>"; };
+		D0C000000000000000000009 /* FinishLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinishLine.swift; sourceTree = "<group>"; };
 		D0C000000000000000000008 /* VideoReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoReviewView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D0C000000000000000000020 /* DockTimer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DockTimer.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -58,6 +60,7 @@
 				D0C000000000000000000005 /* HistoryView.swift */,
 				D0C000000000000000000007 /* VideoRecorder.swift */,
 				D0C000000000000000000008 /* VideoReviewView.swift */,
+				D0C000000000000000000009 /* FinishLine.swift */,
 				D0C000000000000000000006 /* Assets.xcassets */,
 			);
 			path = DockTimer;
@@ -147,6 +150,7 @@
 				D0C000000000000000000015 /* HistoryView.swift in Sources */,
 				D0C000000000000000000017 /* VideoRecorder.swift in Sources */,
 				D0C000000000000000000018 /* VideoReviewView.swift in Sources */,
+				D0C000000000000000000019 /* FinishLine.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -9,6 +9,8 @@ struct Race: Identifiable, Codable, Equatable {
     /// and the race time of its first frame. Absent for stopwatch races.
     var video: String?
     var videoStart: Double?
+    /// Where the finish line was drawn on that video.
+    var line: FinishLine?
 }
 
 enum Clock {
@@ -146,10 +148,11 @@ final class RaceTimer: ObservableObject {
         return true
     }
 
-    func attachVideo(raceID: UUID, file: String, start: Double) {
+    func attachVideo(raceID: UUID, file: String, start: Double, line: FinishLine) {
         let found = update(raceID) {
             $0.video = file
             $0.videoStart = start
+            $0.line = line
         }
         // The race was reset away before the video finished saving; don't leave the file behind.
         if !found { Store.deleteVideo(file) }
@@ -179,6 +182,10 @@ final class RaceTimer: ObservableObject {
             place = race.splits.firstIndex(of: time)
         }
         return place
+    }
+
+    func setLine(raceID: UUID, line: FinishLine) {
+        update(raceID) { $0.line = line }
     }
 
     func deleteSplit(raceID: UUID, index: Int) {

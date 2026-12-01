@@ -22,6 +22,8 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
 
     @Published private(set) var status: Status = .off
     @Published private(set) var frameRate: Double = 0
+    /// Picture shape as seen upright (the sensor's landscape frame turned on its side).
+    @Published private(set) var videoSize = CGSize(width: 1080, height: 1920)
     @Published private(set) var isRecording = false
     /// True from STOP until the movie file is closed.
     @Published private(set) var isSaving = false
@@ -33,6 +35,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     // Everything below is touched only on `queue`.
     private var configured = false
     private var rate: Double = 0
+    private var uprightSize = CGSize(width: 1080, height: 1920)
 
     private final class Active {
         let raceID: UUID
@@ -84,9 +87,11 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
             if !self.configured {
                 let result = self.configure()
                 let rate = self.rate
+                let size = self.uprightSize
                 DispatchQueue.main.async {
                     self.status = result
                     self.frameRate = rate
+                    self.videoSize = size
                 }
                 guard result == .ready else { return }
             }
@@ -131,6 +136,8 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
             return .failed(error.localizedDescription)
         }
         self.rate = rate
+        let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        uprightSize = CGSize(width: Int(dims.height), height: Int(dims.width))
         configured = true
         return .ready
     }
