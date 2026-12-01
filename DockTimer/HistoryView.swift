@@ -28,6 +28,22 @@ struct HistoryView: View {
                 .onDelete { offsets in
                     timer.deleteRaces(ids: offsets.map { timer.history[$0].id })
                 }
+                Section {
+                    NavigationLink {
+                        LabsView(timer: timer)
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Labs (beta)").font(.headline)
+                                Text("Photo finish, name the finishers, timing stats")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "flask").foregroundColor(.purple)
+                        }
+                    }
+                }
             }
             .overlay {
                 if timer.history.isEmpty {
@@ -43,7 +59,10 @@ struct HistoryView: View {
                     NavigationLink {
                         LabsView(timer: timer)
                     } label: {
-                        Label("Labs", systemImage: "flask")
+                        HStack(spacing: 4) {
+                            Image(systemName: "flask")
+                            Text("Labs")
+                        }
                     }
                 }
             }
