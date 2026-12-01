@@ -5,6 +5,10 @@ struct Race: Identifiable, Codable, Equatable {
     var id = UUID()
     var startedAt: Date
     var splits: [Double]
+    /// Video mode only: the finish-line movie's file name in Documents/Videos,
+    /// and the race time of its first frame. Absent for stopwatch races.
+    var video: String?
+    var videoStart: Double?
 }
 
 enum Clock {
@@ -37,6 +41,12 @@ func formatTime(_ t: Double) -> String {
     formatCentiseconds(centiseconds(t))
 }
 
+/// Thousandths, for frame-by-frame review (one 240 fps frame is about 4 ms).
+func formatPrecise(_ t: Double) -> String {
+    let ms = Int((max(0, t) * 1000).rounded(.down))
+    return String(format: "%d:%02d.%03d", ms / 60000, (ms / 1000) % 60, ms % 1000)
+}
+
 final class RaceTimer: ObservableObject {
     enum Phase { case idle, running, stopped }
 
@@ -47,7 +57,8 @@ final class RaceTimer: ObservableObject {
     @Published private(set) var current: Race?
     @Published private(set) var history: [Race] = []
 
-    private var startTime = 0.0
+    /// Continuous-clock time of the start tap; the camera uses it to place its frames on the race clock.
+    private(set) var startTime = 0.0
     private var stoppedElapsed = 0.0
 
     init() {
@@ -81,7 +92,7 @@ final class RaceTimer: ObservableObject {
 
     /// Files the current race into history (if it has any splits) and gets ready for the next start.
     func reset() {
-        if let race = current, !race.splits.isEmpty {
+        if let race = current, race.isWorthKeeping {
             history.insert(race, at: 0)
         }
         current = nil
@@ -107,22 +118,107 @@ final class RaceTimer: ObservableObject {
     }
 
     func deleteRaces(ids: [UUID]) {
+        for race in history where ids.contains(race.id) {
+            if let video = race.video { Store.deleteVideo(video) }
+        }
         history.removeAll { ids.contains($0.id) }
         save()
+    }
+
+    // MARK: Video mode
+
+    func race(id: UUID) -> Race? {
+        current?.id == id ? current : history.first { $0.id == id }
+    }
+
+    /// Applies a change to the race with this id, whether it is the current race or in history.
+    @discardableResult
+    private func update(_ id: UUID, _ change: (inout Race) -> Void) -> Bool {
+        if var race = current, race.id == id {
+            change(&race)
+            current = race
+        } else if let i = history.firstIndex(where: { $0.id == id }) {
+            change(&history[i])
+        } else {
+            return false
+        }
+        save()
+        return true
+    }
+
+    func attachVideo(raceID: UUID, file: String, start: Double) {
+        let found = update(raceID) {
+            $0.video = file
+            $0.videoStart = start
+        }
+        // The race was reset away before the video finished saving; don't leave the file behind.
+        if !found { Store.deleteVideo(file) }
+    }
+
+    /// Moves one finish to a new time (picked from a video frame). Returns its place afterwards,
+    /// because moving a finish past another one re-orders them.
+    @discardableResult
+    func setSplit(raceID: UUID, index: Int, to time: Double) -> Int? {
+        var place: Int?
+        update(raceID) { race in
+            guard race.splits.indices.contains(index) else { return }
+            race.splits[index] = time
+            race.splits.sort()
+            place = race.splits.firstIndex(of: time)
+        }
+        return place
+    }
+
+    /// Adds a finish the taps missed. Returns its place.
+    @discardableResult
+    func addSplit(raceID: UUID, time: Double) -> Int? {
+        var place: Int?
+        update(raceID) { race in
+            race.splits.append(time)
+            race.splits.sort()
+            place = race.splits.firstIndex(of: time)
+        }
+        return place
+    }
+
+    func deleteSplit(raceID: UUID, index: Int) {
+        update(raceID) { race in
+            if race.splits.indices.contains(index) { race.splits.remove(at: index) }
+        }
     }
 
     /// Saved after every split, so a crash or a dead battery mid-race loses nothing.
     private func save() {
         var all = history
-        if let race = current, !race.splits.isEmpty {
+        if let race = current, race.isWorthKeeping {
             all.insert(race, at: 0)
         }
         Store.save(all)
     }
 }
 
+extension Race {
+    /// A race goes into history if it has a finish, or a video to pick finishes from.
+    var isWorthKeeping: Bool { !splits.isEmpty || video != nil }
+}
+
 enum Store {
     private static let queue = DispatchQueue(label: "DockTimer.store")
+
+    static var videoFolder: URL {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Videos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    static func videoURL(_ name: String) -> URL {
+        videoFolder.appendingPathComponent(name)
+    }
+
+    static func deleteVideo(_ name: String) {
+        try? FileManager.default.removeItem(at: videoURL(name))
+    }
 
     private static var url: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

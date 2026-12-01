@@ -12,6 +12,8 @@
 		D0C000000000000000000013 /* TapPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000003 /* TapPad.swift */; };
 		D0C000000000000000000014 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000004 /* ContentView.swift */; };
 		D0C000000000000000000015 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000005 /* HistoryView.swift */; };
+		D0C000000000000000000017 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000007 /* VideoRecorder.swift */; };
+		D0C000000000000000000018 /* VideoReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000008 /* VideoReviewView.swift */; };
 		D0C000000000000000000016 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000006 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -21,6 +23,8 @@
 		D0C000000000000000000003 /* TapPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapPad.swift; sourceTree = "<group>"; };
 		D0C000000000000000000004 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000005 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		D0C000000000000000000007 /* VideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorder.swift; sourceTree = "<group>"; };
+		D0C000000000000000000008 /* VideoReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoReviewView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D0C000000000000000000020 /* DockTimer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DockTimer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -52,6 +56,8 @@
 				D0C000000000000000000003 /* TapPad.swift */,
 				D0C000000000000000000002 /* RaceTimer.swift */,
 				D0C000000000000000000005 /* HistoryView.swift */,
+				D0C000000000000000000007 /* VideoRecorder.swift */,
+				D0C000000000000000000008 /* VideoReviewView.swift */,
 				D0C000000000000000000006 /* Assets.xcassets */,
 			);
 			path = DockTimer;
@@ -139,6 +145,8 @@
 				D0C000000000000000000013 /* TapPad.swift in Sources */,
 				D0C000000000000000000014 /* ContentView.swift in Sources */,
 				D0C000000000000000000015 /* HistoryView.swift in Sources */,
+				D0C000000000000000000017 /* VideoRecorder.swift in Sources */,
+				D0C000000000000000000018 /* VideoReviewView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -184,6 +192,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Dock Timer";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films the finish line so you can check each finish frame by frame.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -210,6 +219,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Dock Timer";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films the finish line so you can check each finish frame by frame.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

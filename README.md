@@ -11,6 +11,18 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 
 Swipe a split left to delete a stray tap. Races in History can be shared as text or deleted.
 
+## Video mode
+
+Flip the switch at the top from **Stopwatch** to **Video** (only while the clock is stopped). The top half becomes a live camera picture; aim it straight down the finish line.
+
+1. **START** works as before, and also starts filming at the fastest rate the phone has (240 frames a second on most iPhones).
+2. Tap the pad as boats cross, exactly as in Stopwatch mode.
+3. **Hold to STOP** ends the race and the filming, then opens the finish video on the frame of your first tap.
+4. Step with **−1 / +1** (one frame, about 4 thousandths of a second) or **−10 / +10**, drag sideways on the picture to jog, or play at quarter speed.
+5. When the bow is on the line, tap **Move #1 to this frame**. Tap the next finish in the list and repeat. **Add finish here** adds a boat you missed; swipe left on a finish to delete it.
+
+The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos are large (roughly a gigabyte for a four-minute race), stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
+
 ## Building to TestFlight from the browser (no Mac)
 
 This works the same way as the Loop and Trio browser builds and reuses the same Apple setup. It only works when this folder is the root of its own GitHub repository.

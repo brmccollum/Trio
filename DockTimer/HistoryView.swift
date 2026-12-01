@@ -9,11 +9,16 @@ struct HistoryView: View {
             List {
                 ForEach(timer.history) { race in
                     NavigationLink {
-                        RaceDetailView(race: race)
+                        RaceDetailView(timer: timer, raceID: race.id)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(race.startedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.headline)
+                            HStack(spacing: 6) {
+                                Text(race.startedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.headline)
+                                if race.video != nil {
+                                    Image(systemName: "video.fill").foregroundColor(.orange)
+                                }
+                            }
                             Text("\(race.splits.count) finishers · last \(formatTime(race.splits.last ?? 0))")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
@@ -40,30 +45,52 @@ struct HistoryView: View {
 }
 
 struct RaceDetailView: View {
-    let race: Race
+    @ObservedObject var timer: RaceTimer
+    let raceID: UUID
+    @State private var reviewing = false
 
-    private var title: String {
+    var body: some View {
+        if let race = timer.race(id: raceID) {
+            detail(race)
+        } else {
+            Text("This race was deleted.").foregroundColor(.secondary)
+        }
+    }
+
+    private func title(_ race: Race) -> String {
         race.startedAt.formatted(date: .abbreviated, time: .shortened)
     }
 
-    private var shareText: String {
+    private func shareText(_ race: Race) -> String {
         let lines = race.splits.enumerated().map { "\($0.offset + 1)  \(formatTime($0.element))" }
-        return ([title] + lines).joined(separator: "\n")
+        return ([title(race)] + lines).joined(separator: "\n")
     }
 
-    var body: some View {
+    private func detail(_ race: Race) -> some View {
         List {
             ForEach(Array(race.splits.enumerated()), id: \.offset) { index, time in
                 SplitRow(place: index + 1, time: time, previous: index > 0 ? race.splits[index - 1] : nil)
             }
         }
         .listStyle(.plain)
-        .navigationTitle(title)
+        .navigationTitle(title(race))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                ShareLink(item: shareText)
+            if race.video != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        reviewing = true
+                    } label: {
+                        Label("Video", systemImage: "video")
+                    }
+                }
             }
+            ToolbarItem(placement: .primaryAction) {
+                ShareLink(item: shareText(race))
+            }
+        }
+        .fullScreenCover(isPresented: $reviewing) {
+            VideoReviewView(timer: timer, raceID: raceID)
         }
     }
 }
