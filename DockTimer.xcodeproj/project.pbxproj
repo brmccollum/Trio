@@ -13,6 +13,8 @@
 		D0C000000000000000000014 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000004 /* ContentView.swift */; };
 		D0C000000000000000000015 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000005 /* HistoryView.swift */; };
 		D0C000000000000000000017 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000007 /* VideoRecorder.swift */; };
+		D0C00000000000000000001B /* TimeSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000B /* TimeSync.swift */; };
+		D0C00000000000000000001C /* StartLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000C /* StartLink.swift */; };
 		D0C00000000000000000001A /* ClipExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000A /* ClipExporter.swift */; };
 		D0C000000000000000000019 /* FinishLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000009 /* FinishLine.swift */; };
 		D0C000000000000000000018 /* VideoReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000008 /* VideoReviewView.swift */; };
@@ -26,6 +28,8 @@
 		D0C000000000000000000004 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000005 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000007 /* VideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorder.swift; sourceTree = "<group>"; };
+		D0C00000000000000000000B /* TimeSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeSync.swift; sourceTree = "<group>"; };
+		D0C00000000000000000000C /* StartLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartLink.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000A /* ClipExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipExporter.swift; sourceTree = "<group>"; };
 		D0C000000000000000000009 /* FinishLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinishLine.swift; sourceTree = "<group>"; };
 		D0C000000000000000000008 /* VideoReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoReviewView.swift; sourceTree = "<group>"; };
@@ -64,6 +68,8 @@
 				D0C000000000000000000008 /* VideoReviewView.swift */,
 				D0C000000000000000000009 /* FinishLine.swift */,
 				D0C00000000000000000000A /* ClipExporter.swift */,
+				D0C00000000000000000000B /* TimeSync.swift */,
+				D0C00000000000000000000C /* StartLink.swift */,
 				D0C000000000000000000006 /* Assets.xcassets */,
 			);
 			path = DockTimer;
@@ -155,6 +161,8 @@
 				D0C000000000000000000018 /* VideoReviewView.swift in Sources */,
 				D0C000000000000000000019 /* FinishLine.swift in Sources */,
 				D0C00000000000000000001A /* ClipExporter.swift in Sources */,
+				D0C00000000000000000001B /* TimeSync.swift in Sources */,
+				D0C00000000000000000001C /* StartLink.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

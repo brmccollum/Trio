@@ -11,6 +11,10 @@ struct Race: Identifiable, Codable, Equatable {
     var videoStart: Double?
     /// Where the finish line was drawn on that video.
     var line: FinishLine?
+    /// Total correction applied to the start after the race (seconds added to every time).
+    var startAdjust: Double?
+    /// True when the start came from the starter phone at the start line.
+    var linkedStart: Bool?
 }
 
 enum Clock {
@@ -82,6 +86,53 @@ final class RaceTimer: ObservableObject {
             save()
         case .stopped:
             break
+        }
+    }
+
+    /// A start sent from the starter phone, already on this phone's continuous clock.
+    /// Returns true if it began a new race (so video mode should start filming).
+    @discardableResult
+    func remoteStart(at start: Double) -> Bool {
+        switch phase {
+        case .idle:
+            startTime = start
+            current = Race(startedAt: Date().addingTimeInterval(start - Clock.continuous()), splits: [],
+                           linkedStart: true)
+            phase = .running
+            return true
+        case .running:
+            // START was also tapped here by hand; the start line's time is the better one.
+            guard var race = current, abs(start - startTime) < 10 else { return false }
+            let shift = startTime - start
+            startTime = start
+            race.splits = race.splits.map { $0 + shift }
+            race.linkedStart = true
+            current = race
+            save()
+            return false
+        case .stopped:
+            return false
+        }
+    }
+
+    /// Throws away the race in progress (a false start called from the start line).
+    func discardCurrent() {
+        current = nil
+        phase = .idle
+        save()
+    }
+
+    /// Corrects a race's start after the fact. `delta` > 0 means the real start was earlier than
+    /// the START tap (tapped late, e.g. on a radio "go"), so every time gets longer by `delta`.
+    func adjustStart(raceID: UUID, by delta: Double) {
+        if current?.id == raceID {
+            startTime -= delta
+            if phase == .stopped { stoppedElapsed += delta }
+        }
+        update(raceID) { race in
+            race.splits = race.splits.map { $0 + delta }
+            race.videoStart = race.videoStart.map { $0 + delta }
+            race.startAdjust = (race.startAdjust ?? 0) + delta
         }
     }
 

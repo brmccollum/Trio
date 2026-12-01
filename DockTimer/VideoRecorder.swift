@@ -16,8 +16,8 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     struct Recording {
         let raceID: UUID
         let file: String
-        /// Race time of the first frame, in seconds.
-        let start: Double
+        /// The first frame's time on the continuous clock (the same clock as the race start).
+        let firstFrame: Double
     }
 
     @Published private(set) var status: Status = .off
@@ -39,15 +39,13 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
 
     private final class Active {
         let raceID: UUID
-        let raceStart: Double
         let file: String
         let writer: AVAssetWriter
         let input: AVAssetWriterInput
-        var firstFrameRaceTime: Double?
+        var firstFrame: Double?
 
-        init(raceID: UUID, raceStart: Double, file: String, writer: AVAssetWriter, input: AVAssetWriterInput) {
+        init(raceID: UUID, file: String, writer: AVAssetWriter, input: AVAssetWriterInput) {
             self.raceID = raceID
-            self.raceStart = raceStart
             self.file = file
             self.writer = writer
             self.input = input
@@ -162,8 +160,8 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
 
     // MARK: Recording
 
-    /// Starts writing frames. `raceStart` is the race timer's continuous-clock start time.
-    func startRecording(raceID: UUID, raceStart: Double) {
+    /// Starts writing frames for this race.
+    func startRecording(raceID: UUID) {
         isRecording = true
         queue.async {
             guard self.configured, self.active == nil else {
@@ -189,7 +187,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                 guard writer.canAdd(input) else { throw CocoaError(.fileWriteUnknown) }
                 writer.add(input)
                 guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-                self.active = Active(raceID: raceID, raceStart: raceStart, file: file, writer: writer, input: input)
+                self.active = Active(raceID: raceID, file: file, writer: writer, input: input)
             } catch {
                 DispatchQueue.main.async {
                     self.isRecording = false
@@ -212,7 +210,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                 return
             }
             self.active = nil
-            guard let start = active.firstFrameRaceTime else {
+            guard let firstFrame = active.firstFrame else {
                 active.writer.cancelWriting()
                 Store.deleteVideo(active.file)
                 DispatchQueue.main.async {
@@ -235,7 +233,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                 }
                 DispatchQueue.main.async {
                     self.isSaving = false
-                    completion(ok ? Recording(raceID: active.raceID, file: active.file, start: start) : nil)
+                    completion(ok ? Recording(raceID: active.raceID, file: active.file, firstFrame: firstFrame) : nil)
                 }
             }
         }
@@ -244,12 +242,12 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let active, active.writer.status == .writing else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        if active.firstFrameRaceTime == nil {
-            // The movie's time zero is this frame. Put it on the race clock via the touch timebase.
+        if active.firstFrame == nil {
+            // The movie's time zero is this frame. Note it on the race clock's timebase via the touch clock.
             active.writer.startSession(atSourceTime: pts)
             let hostClock = CMClockGetHostTimeClock()
             let hostTime = CMSyncConvertTime(pts, from: session.synchronizationClock ?? hostClock, to: hostClock)
-            active.firstFrameRaceTime = Clock.continuousTime(forEventUptime: hostTime.seconds) - active.raceStart
+            active.firstFrame = Clock.continuousTime(forEventUptime: hostTime.seconds)
         }
         if active.input.isReadyForMoreMediaData {
             active.input.append(sampleBuffer)

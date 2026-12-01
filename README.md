@@ -25,6 +25,21 @@ Flip the switch at the top from **Stopwatch** to **Video** (only while the clock
 
 The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos are large (roughly a gigabyte for a four-minute race), stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
 
+## Starting from the start line (two phones)
+
+A second phone at the start line can start your clock. Both phones need Dock Timer and mobile data or Wi-Fi.
+
+1. On your (finish) phone, tap the link icon next to Stopwatch/Video, then **Show a link code**.
+2. On the starter phone, tap the link icon, enter that six-letter code, and tap **Be the starter**. It becomes one big START button.
+3. When both show a green dot ("linked"), the starter taps START the instant the race goes. Your clock starts by itself.
+4. **False start: cancel** on the starter phone throws the race away on yours (if no one has finished yet).
+
+The starter phone sends the exact moment its START was touched, not just "go". Both phones set their clocks from Apple's time server, so a message that takes half a second to arrive still starts your clock at the right instant. The status line shows how closely the two clocks agree. Messages go through ntfy.sh, a free relay, and carry only the link code and timestamps. If you also tap START by hand, the starter phone's time wins.
+
+## Adjusting the start
+
+Tapped START late on a radio "go", or early? After STOP, tap **Adjust start** under the clock (or in History, the clock-arrow button on a race), and add or take off the delay in hundredths. Every time in that race, and its video, moves by the same amount.
+
 ## Building to TestFlight from the browser (no Mac)
 
 This works the same way as the Loop and Trio browser builds and reuses the same Apple setup. It only works when this folder is the root of its own GitHub repository.

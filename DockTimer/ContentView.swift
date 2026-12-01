@@ -16,6 +16,9 @@ struct ContentView: View {
     @State private var showHistory = false
     @State private var review: ReviewTarget?
     @AppStorage("finishLine") private var finishLine = FinishLine()
+    @StateObject private var link = StartLink()
+    @State private var showLink = false
+    @State private var adjusting: ReviewTarget?
 
     var body: some View {
         GeometryReader { geo in
@@ -47,8 +50,23 @@ struct ContentView: View {
         .fullScreenCover(item: $review) { target in
             VideoReviewView(timer: timer, raceID: target.id)
         }
+        .sheet(isPresented: $showLink) {
+            LinkSheet(link: link)
+        }
+        .sheet(item: $adjusting) { target in
+            AdjustStartView(timer: timer, raceID: target.id)
+        }
+        // The phone at the start line becomes one big START button.
+        .fullScreenCover(isPresented: Binding(
+            get: { link.role == .starter },
+            set: { if !$0 { link.end() } }
+        )) {
+            StarterView(link: link)
+        }
         .onAppear {
             if mode == .video { camera.startPreview() }
+            link.onRemoteStart = { start in remoteStart(at: start) }
+            link.onRemoteCancel = { falseStart() }
         }
         .onChange(of: mode) { newMode in
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
@@ -57,17 +75,33 @@ struct ContentView: View {
 
     private var header: some View {
         VStack(spacing: 8) {
-            Picker("Mode", selection: $mode) {
-                ForEach(TimerMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            HStack(spacing: 10) {
+                Picker("Mode", selection: $mode) {
+                    ForEach(TimerMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .disabled(timer.phase != .idle)
+                Button {
+                    showLink = true
+                } label: {
+                    Image(systemName: link.role == .finish ? "link.circle.fill" : "link")
+                        .font(.title3)
+                        .foregroundColor(link.role == .finish ? (link.peerLinked ? .green : .orange) : .accentColor)
+                }
+                .accessibilityLabel("Link a starter phone")
             }
-            .pickerStyle(.segmented)
-            .disabled(timer.phase != .idle)
+            if link.role == .finish {
+                LinkStatus(link: link)
+            }
 
             TimelineView(.animation(paused: timer.phase != .running)) { _ in
                 Text(formatTime(timer.elapsed()))
                     .font(.system(size: mode == .video ? 46 : 68, weight: .semibold, design: .monospaced))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
+            }
+            if let race = timer.current, timer.phase != .idle {
+                startNote(race)
             }
             HStack(spacing: 12) {
                 Button {
@@ -108,12 +142,59 @@ struct ContentView: View {
         .padding(.vertical, 8)
     }
 
+    /// Where the start came from, and a way to correct it once the race is over.
+    @ViewBuilder
+    private func startNote(_ race: Race) -> some View {
+        HStack(spacing: 8) {
+            if race.linkedStart == true {
+                Label("Started from the start line", systemImage: "link")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.green)
+            }
+            if let adjust = race.startAdjust, adjust != 0 {
+                Text(String(format: "start %+.2f s", adjust))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundColor(.orange)
+            }
+            if timer.phase == .stopped {
+                Button {
+                    adjusting = ReviewTarget(id: race.id)
+                } label: {
+                    Label("Adjust start", systemImage: "clock.arrow.circlepath")
+                        .font(.caption.weight(.semibold))
+                }
+            }
+        }
+    }
+
+    private func remoteStart(at start: Double) {
+        let began = timer.remoteStart(at: start)
+        if began, mode == .video, camera.status == .ready, let race = timer.current {
+            camera.startRecording(raceID: race.id)
+        }
+    }
+
+    /// The starter called a false start: drop the race (and its video) if nobody has finished yet.
+    private func falseStart() {
+        guard timer.phase == .running, timer.current?.splits.isEmpty ?? true else { return }
+        if camera.isRecording {
+            camera.stopRecording { recording in
+                if let recording { Store.deleteVideo(recording.file) }
+            }
+        }
+        timer.discardCurrent()
+    }
+
     private func stopRace() {
         timer.stop()
         guard camera.isRecording else { return }
+        // Video frames are placed on the race clock using the start as it stands now, after any
+        // correction from the starter phone.
+        let raceStart = timer.startTime
         camera.stopRecording { recording in
             guard let recording else { return }
-            timer.attachVideo(raceID: recording.raceID, file: recording.file, start: recording.start, line: finishLine)
+            timer.attachVideo(raceID: recording.raceID, file: recording.file,
+                              start: recording.firstFrame - raceStart, line: finishLine)
             // Straight to the finish frames, if that race is still the one on screen.
             if timer.current?.id == recording.raceID {
                 review = ReviewTarget(id: recording.raceID)
@@ -231,7 +312,7 @@ extension ContentView {
         let starting = timer.phase == .idle
         timer.tap(eventUptime: timestamp)
         if starting, mode == .video, camera.status == .ready, let race = timer.current {
-            camera.startRecording(raceID: race.id, raceStart: timer.startTime)
+            camera.startRecording(raceID: race.id)
         }
     }
 
