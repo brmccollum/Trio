@@ -36,7 +36,8 @@ import Testing
             safeMode: false, widgetFeed: true, watchExtras: true, healthShare: false, healthDays: false,
             brief: false, briefFolderChosen: false, spokenAlerts: false, speakLows: false,
             speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true,
-            quietNotice: false, workoutMarkers: true, sensorMarkers: true, maxHeartRate: 180, maxHeartRateSource: "auto"
+            quietNotice: false, workoutMarkers: true, sensorMarkers: true, maxHeartRate: 180, maxHeartRateSource: "auto",
+            heartZones: [108, 126, 144, 162], heartZonesSource: "percent", sensorLife: true
         ))
     }
 
@@ -129,10 +130,10 @@ import Testing
         let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
             "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton",
-            "quietNotice", "workoutMarkers", "sensorMarkers"
+            "quietNotice", "workoutMarkers", "sensorMarkers", "sensorLife"
         ]
         // Not switches: the maximum heart rate in use and where it came from.
-        let numbers: Set<String> = ["maxHeartRate", "maxHeartRateSource"]
+        let numbers: Set<String> = ["maxHeartRate", "maxHeartRateSource", "heartZones", "heartZonesSource"]
         #expect(Set(baysyl.keys) == switches.union(numbers).union(["briefFolderName", "briefLastRead", "briefStatus"]))
         #expect(switches.allSatisfy { baysyl[$0] is Bool })
         #expect(baysyl["briefFolderChosen"] as? Bool == true)

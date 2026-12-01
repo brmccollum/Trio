@@ -1,4 +1,6 @@
+import Combine
 import Foundation
+import UIKit
 
 // Launch report, the note outbox and the start-up glue for the launch guard.
 //
@@ -87,8 +89,43 @@ final class BaysylNoteOutbox {
     }
 
     static let key = "bryan.diagnostics.noteOutbox"
-    /// Oldest entries are dropped beyond this.
+    /// Oldest entries are dropped beyond this. Notes the user made by hand (see `keptPrefixes`) are counted
+    /// apart, so a run of diagnostic Notes can never push one of them out.
     static let limit = 12
+    /// Notes that record something the user did. They are only ever dropped for their own, larger limit.
+    static let keptPrefixes = ["Coffee:"]
+    static let keptLimit = 40
+
+    static func isKept(_ note: String) -> Bool {
+        keptPrefixes.contains { note.hasPrefix($0) }
+    }
+
+    /// What stays in the outbox, in the order given (oldest first): the newest `keptLimit` of the user's own
+    /// notes and the newest `limit` of everything else.
+    static func trimmed(_ entries: [Entry]) -> [Entry] {
+        var keptRoom = keptLimit
+        var otherRoom = limit
+        var keep = [Bool](repeating: false, count: entries.count)
+        for index in entries.indices.reversed() {
+            if isKept(entries[index].note) {
+                if keptRoom > 0 {
+                    keptRoom -= 1
+                    keep[index] = true
+                }
+            } else if otherRoom > 0 {
+                otherRoom -= 1
+                keep[index] = true
+            }
+        }
+        return entries.indices.filter { keep[$0] }.map { entries[$0] }
+    }
+
+    /// How many notes are waiting in `defaults` and the time of the oldest. Read-only, for the settings
+    /// snapshot: one UserDefaults read, no lock.
+    static func waiting(in defaults: UserDefaults) -> (count: Int, oldest: Date?) {
+        let all = (defaults.stringArray(forKey: key) ?? []).compactMap(Entry.init(encoded:))
+        return (all.count, all.map(\.createdAt).min())
+    }
 
     static let shared = BaysylNoteOutbox(defaults: .standard)
 
@@ -116,7 +153,7 @@ final class BaysylNoteOutbox {
         defer { lock.unlock() }
         var all = readLocked()
         all.append(Entry(createdAt: date, note: text))
-        writeLocked(Array(all.suffix(Self.limit)))
+        writeLocked(Self.trimmed(all))
     }
 
     func remove(_ sent: [Entry]) {
@@ -143,13 +180,17 @@ final class BaysylNoteOutbox {
     }
 
     static let flushPasses = 3
+    /// The least distance between the times of two notes in one upload.
+    static let timeStep: TimeInterval = 0.002
 
     static func distinctTimes(_ entries: [Entry]) -> [(note: String, createdAt: Date)] {
         var result: [(note: String, createdAt: Date)] = []
         for entry in entries.sorted(by: { $0.createdAt < $1.createdAt }) {
             var date = entry.createdAt
-            if let previous = result.last?.createdAt, date <= previous {
-                date = previous.addingTimeInterval(0.001)
+            // Two milliseconds, not one: the upload writes whole milliseconds, and a one-millisecond step on a
+            // whole second can come out as the same text after rounding down.
+            if let previous = result.last?.createdAt, date < previous.addingTimeInterval(Self.timeStep) {
+                date = previous.addingTimeInterval(Self.timeStep)
             }
             result.append((note: entry.note, createdAt: date))
         }
@@ -176,6 +217,88 @@ final class BaysylNoteOutbox {
 
     private func writeLocked(_ entries: [Entry]) {
         defaults.set(entries.map(\.encoded), forKey: Self.key)
+    }
+}
+
+// MARK: - Retry on each glucose reading
+
+/// When a waiting note is tried again: at most once per `interval`, and only when something is waiting.
+struct BaysylOutboxRetry: Equatable {
+    static let interval: TimeInterval = 5 * 60
+
+    var lastAttempt: Date?
+
+    /// True when a flush should be started now; the attempt is then remembered. A last attempt in the future
+    /// (the clock was set back) does not block.
+    mutating func shouldFlush(waiting: Int, now: Date) -> Bool {
+        guard waiting > 0 else { return false }
+        if let lastAttempt {
+            let elapsed = now.timeIntervalSince(lastAttempt)
+            if elapsed >= 0, elapsed < Self.interval { return false }
+        }
+        lastAttempt = now
+        return true
+    }
+}
+
+/// Tries the outbox again after a glucose reading (which is what wakes Trio in the background), so a Note
+/// whose first upload failed does not wait for the next tap or launch. Everything happens on its own utility
+/// queue; while the outbox is empty a reading costs one small UserDefaults read. Reporting only: it calls
+/// the same guarded `BaysylStartup.flushOutbox()` as every other trigger.
+final class BaysylOutboxPump: @unchecked Sendable {
+    static let shared = BaysylOutboxPump()
+
+    private let queue = DispatchQueue(label: "bryan.baysyl.outboxPump", qos: .utility)
+    private var started = false
+    private var subscription: AnyCancellable?
+    private var retry = BaysylOutboxRetry()
+
+    /// Subscribes once, after the launch has finished and the services exist, and never in safe mode.
+    /// Called when the launch finishes. Returns at once.
+    func startIfNeeded() {
+        let launchGuard = BaysylLaunchGuard.shared
+        guard !BaysylLaunchGuard.isRunningTests, !launchGuard.isSafeMode,
+              launchGuard.isFinished, launchGuard.areServicesReady else { return }
+        // The lookup is made on the main thread (see `BaysylStartup.uploadServices`); the rest on `queue`.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let glucoseStorage = TrioApp.resolver.resolve(GlucoseStorage.self) else { return }
+            self.queue.async { [weak self] in
+                guard let self, !self.started else { return }
+                self.started = true
+                self.subscription = glucoseStorage.updatePublisher
+                    .receive(on: self.queue)
+                    .sink { [weak self] _ in self?.glucoseUpdated() }
+            }
+        }
+    }
+
+    // On `queue`.
+    private func glucoseUpdated() {
+        let waiting = BaysylNoteOutbox.waiting(in: .standard).count
+        guard retry.shouldFlush(waiting: waiting, now: Date()) else { return }
+        BaysylStartup.flushOutbox()
+    }
+}
+
+/// Keeps the app running for the few seconds an upload takes when the phone is locked straight after a tap.
+/// Main actor only; ended when the upload returns or when iOS says the time is up, whichever is first.
+@MainActor final class BaysylBackgroundHold {
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    static func begin(name: String) -> BaysylBackgroundHold {
+        let hold = BaysylBackgroundHold()
+        hold.identifier = UIApplication.shared.beginBackgroundTask(withName: name) {
+            // Called on the main thread by iOS when the time runs out.
+            MainActor.assumeIsolated { hold.end() }
+        }
+        return hold
+    }
+
+    func end() {
+        guard identifier != .invalid else { return }
+        let ending = identifier
+        identifier = .invalid
+        UIApplication.shared.endBackgroundTask(ending)
     }
 }
 
@@ -245,6 +368,8 @@ enum BaysylStartup {
         BaysylBriefService.launchFinished()
         // "Tell me when Baysyl goes quiet": listens for glucose updates only while its switch is on.
         BaysylQuietService.shared.startIfNeeded()
+        // Reporting only: waiting Notes are tried again after a glucose reading. Not in safe mode.
+        BaysylOutboxPump.shared.startIfNeeded()
     }
 
     /// Uploads waiting notes in its own low-priority task. Does nothing until this launch has finished and the
@@ -253,12 +378,31 @@ enum BaysylStartup {
         let launchGuard = BaysylLaunchGuard.shared
         guard !BaysylLaunchGuard.isRunningTests, launchGuard.isFinished, launchGuard.areServicesReady else { return }
         Task.detached(priority: .utility) {
+            // Nothing waiting: no upload, and no reason to hold the app awake.
+            let waiting = BaysylNoteOutbox.waiting(in: .standard)
+            guard waiting.count >= 1 else { return }
+            let hold = await BaysylBackgroundHold.begin(name: "bryan.baysyl.outbox")
             await BaysylNoteOutbox.shared.flush { notes in
-                guard TrioApp.resolver.resolve(SettingsManager.self)?.settings.isUploadEnabled ?? false,
-                      let nightscout = TrioApp.resolver.resolve(NightscoutManager.self) else { return false }
-                return await nightscout.uploadDatedNoteTreatments(notes)
+                guard let services = await uploadServices(), services.settings.settings.isUploadEnabled
+                else { return false }
+                return await services.nightscout.uploadDatedNoteTreatments(notes)
             }
+            await hold.end()
         }
+    }
+
+    /// The two services an upload needs, looked up once and on the main thread. The Home screen resolves
+    /// services from its view body on the main thread through the container itself; a lookup from a background
+    /// task at the same moment is a data race inside the container (seen under the thread sanitizer). Now that
+    /// the outbox is tried after glucose readings too, the lookup is kept to the main thread and done once.
+    @MainActor private static var cachedUploadServices: (settings: SettingsManager, nightscout: NightscoutManager)?
+
+    @MainActor private static func uploadServices() -> (settings: SettingsManager, nightscout: NightscoutManager)? {
+        if let cachedUploadServices { return cachedUploadServices }
+        guard let settings = TrioApp.resolver.resolve(SettingsManager.self),
+              let nightscout = TrioApp.resolver.resolve(NightscoutManager.self) else { return nil }
+        cachedUploadServices = (settings, nightscout)
+        return cachedUploadServices
     }
 
     private static let startLock = NSLock()

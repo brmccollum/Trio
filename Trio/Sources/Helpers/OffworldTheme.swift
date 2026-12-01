@@ -813,6 +813,8 @@ enum OffworldGlitchPolicy {
 /// timeline and no extra view; the content is drawn exactly as without the modifier.
 private struct OffworldGlitch<Trigger: Equatable>: ViewModifier {
     let trigger: Trigger
+    /// False: one glitch when `trigger` changes and nothing else (none when the view appears, no replays).
+    var repeats = true
 
     @Environment(\.offworldMotion) private var motion
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -898,6 +900,7 @@ private struct OffworldGlitch<Trigger: Equatable>: ViewModifier {
                     startedAt = nil
                     return
                 }
+                guard repeats else { return }
                 await play()
                 while !Task.isCancelled {
                     let rest = OffworldGlitchPolicy.replayDelay(unit: Double.random(in: 0 ... 1))
@@ -919,9 +922,9 @@ private struct OffworldGlitch<Trigger: Equatable>: ViewModifier {
 extension View {
     /// The Home glucose number's glitch (see `OffworldGlitchPolicy`). With the theme off the view is returned
     /// as it is: no modifier, no state, no observer.
-    @ViewBuilder func offworldGlitch(trigger: some Equatable) -> some View {
+    @ViewBuilder func offworldGlitch(trigger: some Equatable, repeats: Bool = true) -> some View {
         if OffworldTheme.isEnabled {
-            modifier(OffworldGlitch(trigger: trigger))
+            modifier(OffworldGlitch(trigger: trigger, repeats: repeats))
         } else {
             self
         }

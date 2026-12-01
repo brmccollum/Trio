@@ -394,6 +394,7 @@ extension WorkoutMarkers {
         _ item: Item,
         trace: HeartTrace?,
         maximumHeartRate: Int,
+        zoneBounds: [Int]? = nil,
         selected: Date?,
         usesMiles: Bool
     ) -> ChipText {
@@ -404,7 +405,10 @@ extension WorkoutMarkers {
         guard let average = item.averageHeartRate ?? trace?.average, average > 0 else {
             return ChipText(lead: lead, heart: nil)
         }
-        var heart = "\(Int(average.rounded())) Z\(HeartZones.zone(bpm: average, maximumHeartRate: maximumHeartRate))"
+        // The user's own zone boundaries when set; otherwise the percent-of-maximum ones.
+        let bounds = zoneBounds.flatMap { HeartZones.isValid($0) ? $0 : nil }
+            ?? HeartZones.bounds(maximumHeartRate: maximumHeartRate)
+        var heart = "\(Int(average.rounded())) Z\(HeartZones.zone(bpm: average, bounds: bounds))"
         if let selected {
             if let top = item.maximumHeartRate ?? trace?.maximum, top > 0 {
                 heart += " \u{00B7} max \(Int(top.rounded()))"
@@ -443,13 +447,95 @@ enum HeartZones {
 
     /// 1 to 5. The heart rate is rounded to a whole beat first, so the zone always agrees with the number shown.
     static func zone(bpm: Double, maximumHeartRate: Int) -> Int {
-        let whole = Int(bpm.rounded())
-        return 1 + bounds(maximumHeartRate: maximumHeartRate).filter { whole >= $0 }.count
+        zone(bpm: bpm, bounds: bounds(maximumHeartRate: maximumHeartRate))
     }
 
-    /// "Z1 under 111", "Z2 111-129", "Z3 130-147", "Z4 148-166", "Z5 167+".
-    static func rangeTexts(maximumHeartRate: Int) -> [String] {
-        let bounds = bounds(maximumHeartRate: maximumHeartRate)
+    /// 1 to 5, from the first whole heart rate of Z2, Z3, Z4 and Z5.
+    static func zone(bpm: Double, bounds: [Int]) -> Int {
+        let whole = Int(bpm.rounded())
+        return 1 + bounds.filter { whole >= $0 }.count
+    }
+
+    // MARK: Zone boundaries typed by the user or worked out from the resting heart rate
+
+    /// What a boundary may be, in beats per minute.
+    static let boundRange = 60 ... 230
+    /// What a resting heart rate read from Health may be to be used.
+    static let restingRange = 30 ... 110
+    /// Where Z2, Z3, Z4 and Z5 begin, in percent of the heart-rate reserve (maximum minus resting), for
+    /// "From resting heart rate". The common 60/70/80/90 split; Apple does not publish the one watchOS uses.
+    static let reservePercents = [60, 70, 80, 90]
+
+    /// Where the boundaries in use came from, as reported in the settings snapshot.
+    enum ZoneSource: String, Equatable {
+        /// Percent of the maximum heart rate (nothing stored).
+        case percent
+        /// Typed by the user.
+        case custom
+        /// Filled by "From resting heart rate".
+        case resting
+    }
+
+    struct Zones: Equatable {
+        let bounds: [Int]
+        let source: ZoneSource
+    }
+
+    /// Four boundaries, each inside `boundRange`, strictly increasing.
+    static func isValid(_ bounds: [Int]) -> Bool {
+        bounds.count == 4 && bounds.allSatisfy(boundRange.contains)
+            && zip(bounds, bounds.dropFirst()).allSatisfy { $0 < $1 }
+    }
+
+    /// The boundaries by heart-rate reserve: resting + percent of (maximum - resting), rounded up like the
+    /// percent-of-maximum ones. Nil when the two numbers cannot give four valid boundaries.
+    static func restingBounds(resting: Int, maximumHeartRate: Int) -> [Int]? {
+        guard restingRange.contains(resting), maximumHeartRate > resting else { return nil }
+        let reserve = maximumHeartRate - resting
+        let bounds = reservePercents.map { resting + (reserve * $0 + 99) / 100 }
+        return isValid(bounds) ? bounds : nil
+    }
+
+    /// The whole-number mean of the daily resting heart rates Health returned; nil when there are none.
+    static func restingAverage(_ daily: [Double]) -> Int? {
+        let usable = daily.filter { $0.isFinite && $0 > 0 }
+        guard !usable.isEmpty else { return nil }
+        return Int((usable.reduce(0, +) / Double(usable.count)).rounded())
+    }
+
+    /// The boundaries in use: the stored ones when they are valid, otherwise percent of the maximum.
+    static func zonesInUse(stored: [Int]?, storedSource: String?, maximumHeartRate: Int) -> Zones {
+        if let stored, isValid(stored) {
+            return Zones(bounds: stored, source: storedSource == ZoneSource.resting.rawValue ? .resting : .custom)
+        }
+        return Zones(bounds: bounds(maximumHeartRate: maximumHeartRate), source: .percent)
+    }
+
+    enum TypedBounds: Equatable {
+        case value([Int])
+        /// Not four whole numbers from 60 to 230, each higher than the one before.
+        case invalid
+    }
+
+    static func typedBounds(_ texts: [String]) -> TypedBounds {
+        let numbers = texts.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        guard texts.count == 4, numbers.count == 4, isValid(numbers) else { return .invalid }
+        return .value(numbers)
+    }
+
+    /// "111,130,148,167" and back. Anything that is not four whole numbers decodes to nil.
+    static func encode(_ bounds: [Int]) -> String {
+        bounds.map(String.init).joined(separator: ",")
+    }
+
+    static func decode(_ text: String) -> [Int]? {
+        let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 4, !parts.contains(nil) else { return nil }
+        return parts.compactMap { $0 }
+    }
+
+    static func rangeTexts(bounds: [Int]) -> [String] {
+        guard bounds.count == 4 else { return [] }
         return (1 ... 5).map { zone in
             switch zone {
             case 1: return "Z1 under \(bounds[0])"
@@ -457,6 +543,11 @@ enum HeartZones {
             default: return "Z\(zone) \(bounds[zone - 2])-\(bounds[zone - 1] - 1)"
             }
         }
+    }
+
+    /// "Z1 under 111", "Z2 111-129", "Z3 130-147", "Z4 148-166", "Z5 167+".
+    static func rangeTexts(maximumHeartRate: Int) -> [String] {
+        rangeTexts(bounds: bounds(maximumHeartRate: maximumHeartRate))
     }
 
     /// The Auto value from the highest heart rate of each workout: the highest of them, held inside
@@ -521,6 +612,39 @@ enum HeartZoneSettings {
 
     static func inUse(defaults: UserDefaults = .standard) -> HeartZones.InUse {
         HeartZones.inUse(stored: defaults.integer(forKey: storedKey), auto: defaults.integer(forKey: autoValueKey))
+    }
+
+    /// The four zone boundaries as text ("111,130,148,167") when the user typed them or filled them from the
+    /// resting heart rate. Missing or empty: percent of the maximum heart rate.
+    static let zonesKey = "bryan.health.heartZones"
+    /// "custom" or "resting"; only read while `zonesKey` holds valid boundaries.
+    static let zonesSourceKey = "bryan.health.heartZones.source"
+
+    /// The boundaries the chart's zone labels use.
+    static func zones(defaults: UserDefaults = .standard) -> HeartZones.Zones {
+        HeartZones.zonesInUse(
+            stored: HeartZones.decode(defaults.string(forKey: zonesKey) ?? ""),
+            storedSource: defaults.string(forKey: zonesSourceKey),
+            maximumHeartRate: inUse(defaults: defaults).value
+        )
+    }
+
+    /// Stores boundaries that pass `HeartZones.isValid`; anything else is refused and nothing changes.
+    @discardableResult static func storeZones(
+        _ bounds: [Int],
+        source: HeartZones.ZoneSource,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        guard HeartZones.isValid(bounds), source != .percent else { return false }
+        defaults.set(HeartZones.encode(bounds), forKey: zonesKey)
+        defaults.set(source.rawValue, forKey: zonesSourceKey)
+        return true
+    }
+
+    /// Back to percent of the maximum heart rate.
+    static func clearZones(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: zonesKey)
+        defaults.removeObject(forKey: zonesSourceKey)
     }
 
     /// Auto is in use and its value is missing or over a day old.

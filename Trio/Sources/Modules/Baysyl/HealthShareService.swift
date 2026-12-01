@@ -636,6 +636,28 @@ final class HealthKitShareReader: HealthShareReading {
         }
     }
 
+    /// Asks Health whether the sheet that covers resting heart rate has already been answered. Shows nothing.
+    func restingHeartRateAccessWasRequested() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return await withCheckedContinuation { continuation in
+            healthStore.getRequestStatusForAuthorization(toShare: [], read: [HKQuantityType(.restingHeartRate)]) { status, _ in
+                continuation.resume(returning: status == .unnecessary)
+            }
+        }
+    }
+
+    /// The daily resting heart rates Health holds for the `days` before `now` (one statistics query, read
+    /// only). Used by "From resting heart rate" in the heart-rate zone settings, on that button press only.
+    func restingHeartRates(days: Int, now: Date) async throws -> [Double] {
+        guard HKHealthStore.isHealthDataAvailable(), days > 0 else { return [] }
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: now.addingTimeInterval(-Double(days) * 24 * 60 * 60))
+        let bpm = Self.beatsPerMinute
+        return try await statistics(
+            .restingHeartRate, .discreteAverage, anchor: start, to: now, every: DateComponents(day: 1)
+        ).compactMap { $0.averageQuantity()?.doubleValue(for: bpm) }
+    }
+
     func sleepSamples(from: Date, to: Date) async throws -> [HealthShareSleepSample] {
         try await samples(of: HKCategoryType(.sleepAnalysis), from: from, to: to).compactMap { sample in
             guard let category = sample as? HKCategorySample,

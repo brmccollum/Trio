@@ -116,6 +116,13 @@ struct MainChartView: View {
     /// "Maximum heart rate" (display only): what the user typed (0: Auto) and the last Auto value.
     @AppStorage(HeartZoneSettings.storedKey) private var storedMaxHeartRate = 0
     @AppStorage(HeartZoneSettings.autoValueKey) private var autoMaxHeartRate = 0
+    /// The user's own zone boundaries ("" while the zones follow the maximum heart rate). Display only.
+    @AppStorage(HeartZoneSettings.zonesKey) private var storedHeartZones = ""
+    /// "Coffee button" (display only): the stored switch, and the count that goes up with every logged coffee.
+    /// The tap times are read from the coffee ledger when the view appears and when that count changes.
+    @AppStorage(BaysylAddOns.coffeeButtonKey) private var coffeeSwitchOn = true
+    @AppStorage(BaysylCoffeeLog.serialKey) private var coffeeSerial = 0
+    @State private var coffeeTaps: [Date] = MainChartView.loadCoffeeTaps()
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -175,6 +182,12 @@ struct MainChartView: View {
             workoutChipsOverlay
                 .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
                 .allowsHitTesting(false)
+
+            // One tiny cup per logged coffee in view, in its own lane along the bottom of the glucose pane.
+            coffeeMarkersOverlay
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
+                .onChange(of: coffeeSerial) { _, _ in coffeeTaps = MainChartView.loadCoffeeTaps() }
 
             nowOffscreenGradient
 
@@ -1246,6 +1259,25 @@ extension Home.StateModel {
         #endif
         return cgmSensorSession
     }
+
+    /// The CGM sensor session for the "Sensor life" readout, or nil (switch off, safe mode, no session).
+    var sensorSessionForLife: SensorTimeline.Session? {
+        guard BaysylAddOns.sensorLife else { return nil }
+        #if DEBUG && targetEnvironment(simulator)
+            // Screenshot aid: `-BaysylSensorLeft 37` pretends a G7 with 37 hours to its 10-day expiry (and 12
+            // more of grace). A negative number is past the expiry: -3 is 3 hours into the grace period,
+            // -13 is an hour after the end.
+            if let text = BaysylDebug.value(after: "-BaysylSensorLeft"), let hours = Double(text) {
+                let expiry = Self.debugLaunch.addingTimeInterval(hours * 3600 + 20 * 60)
+                return SensorTimeline.Session(
+                    start: expiry.addingTimeInterval(-10 * 24 * 3600),
+                    ends: expiry.addingTimeInterval(12 * 3600),
+                    graceBegins: expiry
+                )
+            }
+        #endif
+        return cgmSensorSession
+    }
 }
 
 extension MainChartView {
@@ -1371,6 +1403,84 @@ extension MainChartView {
     }
 }
 
+// MARK: - Coffee markers (display only)
+
+extension MainChartView {
+    /// The tap times the coffee ledger holds (72 hours at most). One small UserDefaults read.
+    static func loadCoffeeTaps() -> [Date] {
+        #if DEBUG && targetEnvironment(simulator)
+            // Screenshot aid: `-BaysylCoffeeSample 1` shows three made-up coffees (35, 100 and 170 minutes ago).
+            if BaysylDebug.arguments.contains("-BaysylCoffeeSample") {
+                let now = Date()
+                return [-170.0, -100, -35].map { now.addingTimeInterval($0 * 60) }
+            }
+        #endif
+        return BaysylCoffeeLedger.load(from: .standard).taps
+    }
+
+    private var coffeeCollapse: TimeInterval {
+        BaysylCoffeeMarks.collapseWithin(visibleSeconds: visibleSeconds, chartWidth: Double(viewportWidth))
+    }
+
+    private var coffeeMarks: [BaysylCoffeeMarks.Mark] {
+        // The same switch as the Coffee button, and never in safe mode.
+        guard coffeeSwitchOn, !BaysylLaunchGuard.shared.isSafeMode, !coffeeTaps.isEmpty else { return [] }
+        return BaysylCoffeeMarks.marks(
+            taps: coffeeTaps,
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds),
+            collapseWithin: coffeeCollapse
+        )
+    }
+
+    /// The cups sit just above the bottom edge of the glucose pane: clear of the pod, sensor and workout tags
+    /// (all at the top) and under the glucose line except at very low readings. While the scrubbed time is on
+    /// a cup, a small chip above it says "COFFEE 7:07 am".
+    @ViewBuilder private var coffeeMarkersOverlay: some View {
+        let marks = coffeeMarks
+        if !marks.isEmpty {
+            let themed = OffworldTheme.isEnabled
+            let lane = basalHeight + mainHeight - BaysylCoffeeChartMarker.size / 2 - 3
+            let scrubbed = BaysylCoffeeMarks.mark(at: selection, in: marks, tolerance: coffeeCollapse / 2)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+                    let x = CGFloat(mark.fraction) * viewportWidth
+                    BaysylCoffeeChartMarker(count: mark.count)
+                        .position(x: x, y: lane)
+                    if mark == scrubbed {
+                        let text = BaysylCoffeeMarks.chipText(mark)
+                        let width = CGFloat(text.count) * (themed ? 6.4 : 5.6) + 12
+                        Group {
+                            if themed {
+                                Text(verbatim: text)
+                                    .font(.system(size: 9, weight: .bold).width(.expanded))
+                                    .foregroundStyle(OffworldLive.background)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(OffworldLiveCutShape(cut: 4).fill(OffworldTheme.Swatch.gold.color))
+                            } else {
+                                // "Coffee 7:07 am" in the stock look.
+                                Text(verbatim: "Coffee" + text.dropFirst(6))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Color.secondary)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(RoundedRectangle(cornerRadius: 4).fill(Color(.systemBackground).opacity(0.75)))
+                            }
+                        }
+                        .lineLimit(1)
+                        .fixedSize()
+                        .position(
+                            x: min(max(x, width / 2 + 4), max(width / 2 + 4, viewportWidth - width / 2 - 4)),
+                            y: lane - 17
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Workout markers (display only)
 
 extension MainChartView {
@@ -1474,6 +1584,7 @@ extension MainChartView {
                     band.item,
                     trace: WorkoutMarkerStore.shared.heart[band.item.id],
                     maximumHeartRate: maxHeartRateInUse,
+                    zoneBounds: HeartZones.decode(storedHeartZones),
                     selected: band.item.id == selected?.id ? selection : nil,
                     usesMiles: usesMiles
                 )

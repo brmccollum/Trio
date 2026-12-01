@@ -939,7 +939,8 @@ extension Home {
         /// times are stored for the settings snapshot only when a new sensor is seen.
         private func updateSensorSession(manager: CGMManagerUI?) {
             guard BaysylLaunchGuard.shared.isFinished else { return }
-            let session = BaysylAddOns.sensorMarkers ? Self.resolveSensorSession(manager: manager) : nil
+            let wanted = BaysylAddOns.sensorMarkers || BaysylAddOns.sensorLife
+            let session = wanted ? Self.resolveSensorSession(manager: manager) : nil
             if session != cgmSensorSession { cgmSensorSession = session }
             if session != nil { SensorSessionStore.record(session) }
         }
@@ -953,7 +954,9 @@ extension Home {
                 return SensorTimeline.Session(
                     start: start,
                     ends: g7.sensorEndsAt ?? g7.sensorExpiresAt,
-                    warmupEnds: g7.sensorFinishesWarmupAt
+                    warmupEnds: g7.sensorFinishesWarmupAt,
+                    // The grace period runs from the 10-day expiry to the end, when the manager knows both.
+                    graceBegins: g7.sensorEndsAt != nil ? g7.sensorExpiresAt : nil
                 )
             case let g6 as G6CGMManager:
                 guard let start = g6.latestReading?.sessionStartDate else { return nil }

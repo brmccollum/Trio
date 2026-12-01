@@ -14,6 +14,7 @@ struct BaysylAddOnsSettingsSection: View {
     @AppStorage(BaysylAddOns.coffeeButtonKey) private var coffeeButton = true
     @AppStorage(BaysylAddOns.quietNoticeKey) private var quietNotice = true
     @AppStorage(BaysylAddOns.sensorMarkersKey) private var sensorMarkers = true
+    @AppStorage(BaysylAddOns.sensorLifeKey) private var sensorLife = true
 
     @State private var safeMode = BaysylLaunchGuard.shared.info.safeMode
     @State private var failures = BaysylLaunchGuard.shared.info.safeModeFailures
@@ -32,6 +33,13 @@ struct BaysylAddOnsSettingsSection: View {
     static let coffeeFootnote =
         "Shows a Coffee button with the meal preset buttons. A tap sends the note \"Coffee: with cream\" to "
             + "Nightscout. It adds no carbs and no insulin, and Trio does not use it for anything."
+
+    static let sensorLifeTitle = "Sensor life"
+    static let sensorLifeFootnote =
+        "Shows how long the CGM sensor has left under the glucose reading on Home, in hours and as eight binary "
+            + "digits: green with a day or more left, amber under 24 hours, red under 6 hours and in the grace "
+            + "period. Uses the times the sensor already reports (Dexcom G5, G6 and G7); nothing is shown for a "
+            + "CGM that reports no end. Display only."
 
     static let sensorMarkersTitle = "Sensor changes on the chart"
     static let sensorMarkersFootnote =
@@ -90,6 +98,7 @@ struct BaysylAddOnsSettingsSection: View {
                     BaysylSpeechService.shared.startIfNeeded()
                     BaysylBriefService.userChanged()
                     BaysylQuietService.shared.startIfNeeded()
+                    BaysylOutboxPump.shared.startIfNeeded()
                     WorkoutMarkerService.poke(force: true)
                 } label: {
                     Text(verbatim: Self.clearTitle)
@@ -124,6 +133,15 @@ struct BaysylAddOnsSettingsSection: View {
             .disabled(safeMode)
         } footer: {
             Text(verbatim: Self.sensorMarkersFootnote)
+        }
+
+        Section {
+            Toggle(isOn: $sensorLife) {
+                Text(verbatim: Self.sensorLifeTitle)
+            }
+            .disabled(safeMode)
+        } footer: {
+            Text(verbatim: Self.sensorLifeFootnote)
         }
 
         Section {

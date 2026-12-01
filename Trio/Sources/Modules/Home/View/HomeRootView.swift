@@ -277,6 +277,12 @@ extension Home {
                 // fixed slot: header state changes never reflow the zones below
                 .frame(height: HomeLayout.headerHeight)
                 .background(OffworldHomePanel(motion: offworldMotion).padding(.horizontal, 8).padding(.vertical, 4))
+                // "Sensor life" (display only): one line in the empty strip under the glucose reading. An overlay,
+                // so nothing in the header moves; it takes no taps.
+                .overlay(alignment: .bottom) {
+                    BaysylSensorLifeReadout(session: state.sensorSessionForLife)
+                        .padding(.bottom, 8)
+                }
 
                 mealPanel()
                     .frame(height: HomeLayout.mealSlotHeight)

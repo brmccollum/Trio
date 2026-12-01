@@ -81,6 +81,28 @@ struct BaysylAddOnState: Codable, Equatable {
     var maxHeartRate: Int? = nil
     /// "auto" (the highest heart rate in the workouts of the last 90 days) or "set" (typed by the user).
     var maxHeartRateSource: String? = nil
+    /// The first whole heart rate of Z2, Z3, Z4 and Z5 as the chart's zone labels use them, and where they
+    /// came from: "percent" (of the maximum heart rate), "custom" (typed) or "resting" (filled from the
+    /// resting heart rate). Settings: part of the fingerprint.
+    var heartZones: [Int]? = nil
+    var heartZonesSource: String? = nil
+    /// "Sensor life" (on by default; off in safe mode). Optional for the same reason as `coffeeButton`.
+    var sensorLife: Bool? = nil
+    /// Whole hours the sensor has left in its current phase when this state was built, and the phase
+    /// ("normal", "soon", "urgent", "grace", "ended"). State, not settings; NOT part of the fingerprint.
+    /// Absent while "Sensor life" is off and until a sensor that reports an end has been seen.
+    var sensorHoursLeft: Int? = nil
+    var sensorLifePhase: String? = nil
+    /// The phone's own count of Coffee taps that queued a Note: today and the day before (local days), and
+    /// the time of the last one. State, not settings; ISO 8601 in the upload. NOT part of the settings
+    /// fingerprint: a tap must not re-send the profile, so these are as of the last upload (at least daily).
+    var coffeeTapsToday: Int? = nil
+    var coffeeTapsYesterday: Int? = nil
+    var coffeeLastTapAt: Date? = nil
+    /// Notes still waiting in the outbox when this state was built, and the time of the oldest. State; NOT
+    /// part of the settings fingerprint.
+    var noteOutboxCount: Int? = nil
+    var noteOutboxOldestAt: Date? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
@@ -89,6 +111,37 @@ struct BaysylAddOnState: Codable, Equatable {
         copy.health = health.map { HealthShareStatus(lastAttempt: nil, result: $0.result, detail: "", queued: 0) }
         copy.briefLastRead = nil
         copy.briefAgeMinutes = nil
+        copy.coffeeTapsToday = nil
+        copy.coffeeTapsYesterday = nil
+        copy.coffeeLastTapAt = nil
+        copy.noteOutboxCount = nil
+        copy.noteOutboxOldestAt = nil
+        copy.sensorHoursLeft = nil
+        copy.sensorLifePhase = nil
+        return copy
+    }
+
+    /// Fills the sensor life state from the session last stored in `defaults`. A few reads, no I/O.
+    func withSensorLife(defaults: UserDefaults, now: Date = Date()) -> BaysylAddOnState {
+        var copy = self
+        guard sensorLife == true,
+              let readout = SensorLife.readout(session: SensorSessionStore.load(from: defaults), now: now)
+        else { return copy }
+        copy.sensorHoursLeft = readout.hours
+        copy.sensorLifePhase = readout.phase.rawValue
+        return copy
+    }
+
+    /// Fills the coffee count and the outbox state from `defaults`. Two small reads, no lock, no I/O.
+    func withCoffeeState(defaults: UserDefaults, now: Date = Date(), calendar: Calendar = .current) -> BaysylAddOnState {
+        var copy = self
+        let ledger = BaysylCoffeeLedger.load(from: defaults)
+        copy.coffeeTapsToday = ledger.tapsToday(now: now, calendar: calendar)
+        copy.coffeeTapsYesterday = ledger.tapsYesterday(now: now, calendar: calendar)
+        copy.coffeeLastTapAt = ledger.lastTap
+        let waiting = BaysylNoteOutbox.waiting(in: defaults)
+        copy.noteOutboxCount = waiting.count
+        copy.noteOutboxOldestAt = waiting.oldest
         return copy
     }
 
@@ -147,7 +200,8 @@ struct BaysylAddOnState: Codable, Equatable {
         BaysylAddOns.coffeeButtonKey: true,
         BaysylAddOns.quietNoticeKey: true,
         BaysylAddOns.workoutMarkersKey: true,
-        BaysylAddOns.sensorMarkersKey: true
+        BaysylAddOns.sensorMarkersKey: true,
+        BaysylAddOns.sensorLifeKey: true
     ]
 
     /// Reported as "is there a value", not as a switch.
@@ -168,6 +222,7 @@ struct BaysylAddOnState: Codable, Equatable {
         let spoken = addOn(BaysylAddOns.spokenAlertsKey)
         let brief = addOn(BaysylAddOns.briefKey)
         let heart = HeartZoneSettings.inUse(defaults: defaults)
+        let zones = HeartZoneSettings.zones(defaults: defaults)
         let sensorMarkers = addOn(BaysylAddOns.sensorMarkersKey)
         let sensor = sensorMarkers ? SensorSessionStore.load(from: defaults) : nil
         return BaysylAddOnState(
@@ -190,7 +245,10 @@ struct BaysylAddOnState: Codable, Equatable {
             sensorStartedAt: sensor?.start,
             sensorEndsAt: sensor?.ends,
             maxHeartRate: heart.value,
-            maxHeartRateSource: heart.source.rawValue
+            maxHeartRateSource: heart.source.rawValue,
+            heartZones: zones.bounds,
+            heartZonesSource: zones.source.rawValue,
+            sensorLife: addOn(BaysylAddOns.sensorLifeKey)
         )
     }
 
@@ -198,6 +256,8 @@ struct BaysylAddOnState: Codable, Equatable {
     static var current: BaysylAddOnState {
         var state = current(defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
             .withBriefState(defaults: .standard)
+            .withCoffeeState(defaults: .standard)
+            .withSensorLife(defaults: .standard)
             .withDeviceState(
                 lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
                 reduceMotion: UIAccessibility.isReduceMotionEnabled

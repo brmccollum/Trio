@@ -793,4 +793,209 @@ import Testing
         )
         #expect(decoded.maxHeartRate == nil && decoded.maxHeartRateSource == nil)
     }
+
+    // MARK: Zone boundaries typed by the user or filled from the resting heart rate (build 20)
+
+    @Test("Validation: four numbers, 60 to 230, strictly increasing") func zoneValidation() {
+        #expect(HeartZones.isValid([111, 130, 148, 167]))
+        #expect(HeartZones.isValid([60, 61, 62, 230]))
+        #expect(!HeartZones.isValid([59, 130, 148, 167]))
+        #expect(!HeartZones.isValid([111, 130, 148, 231]))
+        #expect(!HeartZones.isValid([111, 111, 148, 167]))
+        #expect(!HeartZones.isValid([111, 148, 130, 167]))
+        #expect(!HeartZones.isValid([111, 130, 148]))
+        #expect(!HeartZones.isValid([111, 130, 148, 167, 180]))
+        #expect(!HeartZones.isValid([]))
+        // Every maximum the user may set gives valid percent boundaries.
+        for maximum in HeartZones.settingRange {
+            #expect(HeartZones.isValid(HeartZones.bounds(maximumHeartRate: maximum)), "\(maximum)")
+        }
+
+        #expect(HeartZones.typedBounds(["111", " 130 ", "148", "167"]) == .value([111, 130, 148, 167]))
+        #expect(HeartZones.typedBounds(["111", "", "148", "167"]) == .invalid)
+        #expect(HeartZones.typedBounds(["111", "13", "148", "167"]) == .invalid)
+        #expect(HeartZones.typedBounds(["111", "abc", "148", "167"]) == .invalid)
+        #expect(HeartZones.typedBounds(["111", "130", "148"]) == .invalid)
+        #expect(HeartZones.typedBounds(["167", "148", "130", "111"]) == .invalid)
+
+        #expect(HeartZones.encode([111, 130, 148, 167]) == "111,130,148,167")
+        #expect(HeartZones.decode("111,130,148,167") == [111, 130, 148, 167])
+        #expect(HeartZones.decode("") == nil)
+        #expect(HeartZones.decode("111,130,148") == nil)
+        #expect(HeartZones.decode("111,,148,167") == nil)
+        #expect(HeartZones.decode("111,x,148,167") == nil)
+    }
+
+    @Test("Zone lookup from boundaries, and the range texts") func zoneLookupFromBounds() {
+        let bounds = [100, 125, 150, 170]
+        for (
+            bpm,
+            zone
+        ) in [
+                (60.0, 1),
+                (99.4, 1),
+                (99.5, 2),
+                (100, 2),
+                (124, 2),
+                (125, 3),
+                (149, 3),
+                (150, 4),
+                (169, 4),
+                (170, 5),
+                (210, 5)
+            ]
+            {
+                #expect(HeartZones.zone(bpm: bpm, bounds: bounds) == zone, "\(bpm)")
+            }
+            // The percent form is the same lookup on the percent boundaries.
+            for bpm in stride(from: 80.0, through: 200, by: 7) {
+                #expect(
+                    HeartZones.zone(bpm: bpm, maximumHeartRate: 185)
+                        == HeartZones.zone(bpm: bpm, bounds: HeartZones.bounds(maximumHeartRate: 185))
+                )
+            }
+            #expect(HeartZones.rangeTexts(bounds: bounds) == [
+                "Z1 under 100", "Z2 100-124", "Z3 125-149", "Z4 150-169", "Z5 170+"
+            ])
+            #expect(
+                HeartZones.rangeTexts(bounds: HeartZones.bounds(maximumHeartRate: 185))
+                    == HeartZones.rangeTexts(maximumHeartRate: 185)
+            )
+            #expect(HeartZones.rangeTexts(bounds: [1, 2]).isEmpty)
+    }
+
+    @Test("From resting heart rate: 60, 70, 80 and 90 percent of the reserve") func restingZones() {
+        #expect(HeartZones.reservePercents == [60, 70, 80, 90])
+        // Resting 50, maximum 190: reserve 140 -> 134, 148, 162, 176.
+        #expect(HeartZones.restingBounds(resting: 50, maximumHeartRate: 190) == [134, 148, 162, 176])
+        // Rounded up, like the percent boundaries: resting 53, maximum 187, reserve 134 -> 80.4, 93.8, 107.2, 120.6.
+        #expect(HeartZones.restingBounds(resting: 53, maximumHeartRate: 187) == [134, 147, 161, 174])
+        #expect(HeartZones.restingBounds(resting: 29, maximumHeartRate: 190) == nil)
+        #expect(HeartZones.restingBounds(resting: 111, maximumHeartRate: 190) == nil)
+        #expect(HeartZones.restingBounds(resting: 100, maximumHeartRate: 100) == nil)
+        // A reserve too small to give four different whole numbers is refused.
+        #expect(HeartZones.restingBounds(resting: 100, maximumHeartRate: 105) == nil)
+
+        #expect(HeartZones.restingAverage([52, 54.4, 50]) == 52)
+        #expect(HeartZones.restingAverage([51, 52]) == 52) // 51.5 rounds up
+        #expect(HeartZones.restingAverage([0, -3, .nan]) == nil)
+        #expect(HeartZones.restingAverage([]) == nil)
+    }
+
+    @Test("Zones in use: stored ones when valid, otherwise percent of the maximum; stored and cleared") func zonesStored() throws {
+        let name = "WorkoutMarkersTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        #expect(HeartZoneSettings.zones(defaults: defaults) == .init(bounds: [108, 126, 144, 162], source: .percent))
+        defaults.set(200, forKey: HeartZoneSettings.storedKey)
+        #expect(HeartZoneSettings.zones(defaults: defaults) == .init(bounds: [120, 140, 160, 180], source: .percent))
+
+        #expect(HeartZoneSettings.storeZones([100, 125, 150, 170], source: .custom, defaults: defaults))
+        #expect(HeartZoneSettings.zones(defaults: defaults) == .init(bounds: [100, 125, 150, 170], source: .custom))
+        // Custom zones do not follow the maximum heart rate.
+        defaults.set(180, forKey: HeartZoneSettings.storedKey)
+        #expect(HeartZoneSettings.zones(defaults: defaults).bounds == [100, 125, 150, 170])
+
+        #expect(HeartZoneSettings.storeZones([134, 148, 162, 176], source: .resting, defaults: defaults))
+        #expect(HeartZoneSettings.zones(defaults: defaults) == .init(bounds: [134, 148, 162, 176], source: .resting))
+
+        // Refused: invalid boundaries, and "percent" is not something to store.
+        #expect(!HeartZoneSettings.storeZones([134, 130, 162, 176], source: .custom, defaults: defaults))
+        #expect(!HeartZoneSettings.storeZones([134, 148, 162, 176], source: .percent, defaults: defaults))
+        #expect(HeartZoneSettings.zones(defaults: defaults).source == .resting)
+
+        // A damaged stored value falls back to percent.
+        defaults.set("134,148", forKey: HeartZoneSettings.zonesKey)
+        #expect(HeartZoneSettings.zones(defaults: defaults) == .init(bounds: [108, 126, 144, 162], source: .percent))
+        defaults.set("200,148,162,176", forKey: HeartZoneSettings.zonesKey)
+        #expect(HeartZoneSettings.zones(defaults: defaults).source == .percent)
+
+        HeartZoneSettings.storeZones([100, 125, 150, 170], source: .custom, defaults: defaults)
+        HeartZoneSettings.clearZones(defaults: defaults)
+        #expect(HeartZoneSettings.zones(defaults: defaults) == .init(bounds: [108, 126, 144, 162], source: .percent))
+        #expect(defaults.object(forKey: HeartZoneSettings.zonesSourceKey) == nil)
+    }
+
+    @Test("The chip uses the user's zone boundaries when they are set") func chipUsesCustomZones() {
+        var run = item(.run, from: 0, minutes: 12, km: 2.4, heart: 152)
+        run.maximumHeartRate = 171
+        // Percent of 185: 152 is Z4 (148 to 166).
+        #expect(WorkoutMarkers.chip(run, trace: nil, maximumHeartRate: 185, selected: nil, usesMiles: true).heart == "152 Z4")
+        #expect(
+            WorkoutMarkers.chip(
+                run, trace: nil, maximumHeartRate: 185, zoneBounds: [120, 140, 160, 175], selected: nil, usesMiles: true
+            ).heart == "152 Z3"
+        )
+        // While scrubbing too.
+        #expect(
+            WorkoutMarkers.chip(
+                run, trace: nil, maximumHeartRate: 185, zoneBounds: [100, 120, 140, 150], selected: at(2), usesMiles: true
+            ).heart == "152 Z5 \u{00B7} max 171"
+        )
+        // Boundaries that are not valid are ignored.
+        #expect(
+            WorkoutMarkers.chip(
+                run, trace: nil, maximumHeartRate: 185, zoneBounds: [160, 140, 120, 100], selected: nil, usesMiles: true
+            ).heart == "152 Z4"
+        )
+    }
+
+    @Test("The zone boundaries and their source are in the snapshot and its fingerprint") func zonesReported() throws {
+        let name = "WorkoutMarkersTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let fresh = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        #expect(fresh.heartZones == [108, 126, 144, 162] && fresh.heartZonesSource == "percent")
+
+        HeartZoneSettings.storeZones([100, 125, 150, 170], source: .custom, defaults: defaults)
+        // Reported as stored, in safe mode too (a display setting, not an add-on).
+        let custom = BaysylAddOnState.current(defaults: defaults, safeMode: true)
+        #expect(custom.heartZones == [100, 125, 150, 170] && custom.heartZonesSource == "custom")
+        #expect(custom.fingerprintForm.heartZones == [100, 125, 150, 170])
+
+        HeartZoneSettings.storeZones([134, 148, 162, 176], source: .resting, defaults: defaults)
+        let resting = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        #expect(resting.heartZonesSource == "resting")
+        let forms = [fresh, BaysylAddOnState.current(defaults: defaults, safeMode: false), resting].map(\.fingerprintForm)
+        #expect(forms[0] != forms[1])
+
+        let json = try #require(
+            JSONSerialization.jsonObject(with: try JSONCoding.encoder.encode(resting)) as? [String: Any]
+        )
+        #expect(json["heartZones"] as? [Int] == [134, 148, 162, 176])
+        #expect(json["heartZonesSource"] as? String == "resting")
+        var before = json
+        before.removeValue(forKey: "heartZones")
+        before.removeValue(forKey: "heartZonesSource")
+        let decoded = try JSONCoding.decoder.decode(
+            BaysylAddOnState.self, from: JSONSerialization.data(withJSONObject: before)
+        )
+        #expect(decoded.heartZones == nil && decoded.heartZonesSource == nil)
+    }
+
+    @Test("Settings text: where the zones came from, and what the resting fill says") func zoneSettingsText() {
+        #expect(HealthShareSettingsSection.zoneRowTitles.count == 4)
+        #expect(HealthShareSettingsSection.zonesRestingTitle == "From resting heart rate")
+        #expect(HealthShareSettingsSection.zonesResetTitle == "Reset from max heart rate")
+        #expect(HealthShareSettingsSection.zonesSourceLine(.percent).contains("percent"))
+        #expect(HealthShareSettingsSection.zonesSourceLine(.custom).contains("your numbers"))
+        #expect(HealthShareSettingsSection.zonesSourceLine(.resting).contains("resting"))
+        #expect(
+            HealthShareSettingsSection.restingNote(resting: 52, maximumHeartRate: 187, accessAsked: true)
+                == "Filled from resting 52 (30-day average) and maximum 187."
+        )
+        #expect(
+            HealthShareSettingsSection.restingNote(resting: nil, maximumHeartRate: 187, accessAsked: true)
+                .contains("no resting")
+        )
+        #expect(
+            HealthShareSettingsSection.restingNote(resting: 52, maximumHeartRate: 187, accessAsked: false)
+                .contains("not been allowed")
+        )
+        #expect(
+            HealthShareSettingsSection.restingNote(resting: 100, maximumHeartRate: 104, accessAsked: true)
+                .contains("Nothing was changed")
+        )
+    }
 }

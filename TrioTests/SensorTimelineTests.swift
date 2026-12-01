@@ -246,4 +246,143 @@ import Testing
         )
         #expect(decoded.sensorMarkers == nil && decoded.sensorStartedAt == nil)
     }
+
+    // MARK: Sensor life readout (build 20)
+
+    private static let lifeStart = Date(timeIntervalSince1970: 1_795_000_000)
+    /// A G7: 10 days to the expiry, then 12 hours of grace.
+    private static var g7: SensorTimeline.Session {
+        SensorTimeline.Session(
+            start: lifeStart,
+            ends: lifeStart.addingTimeInterval(10.5 * 86400),
+            graceBegins: lifeStart.addingTimeInterval(10 * 86400)
+        )
+    }
+
+    /// The readout with this many hours to the G7's 10-day expiry (negative: after it).
+    private func life(hoursToExpiry: Double) -> SensorLife.Readout? {
+        SensorLife.readout(
+            session: Self.g7,
+            now: Self.lifeStart.addingTimeInterval(10 * 86400 - hoursToExpiry * 3600)
+        )
+    }
+
+    @Test("Sensor life: hours left, phase and bits through a sensor's life") func lifePhases() throws {
+        let fresh = try #require(life(hoursToExpiry: 200.5))
+        #expect(fresh.line == "SENSOR 200h" && fresh.phase == .normal && fresh.calm)
+        #expect(fresh.bits == "11001000" && fresh.hours == 200)
+
+        let mid = try #require(life(hoursToExpiry: 37.9))
+        #expect(mid.line == "SENSOR 37h" && mid.phase == .normal && !mid.calm)
+        #expect(mid.bits == "00100101")
+        #expect(mid.plain == "Sensor 37 h")
+
+        // The edges: 48 h is not calm any more, 24 h is still normal, just under is soon, under 6 is urgent.
+        #expect(life(hoursToExpiry: 48.01)?.calm == true)
+        #expect(life(hoursToExpiry: 48)?.calm == false)
+        #expect(life(hoursToExpiry: 24)?.phase == .normal)
+        #expect(life(hoursToExpiry: 23.99)?.phase == .soon)
+        #expect(life(hoursToExpiry: 23.99)?.line == "SENSOR 23h")
+        #expect(life(hoursToExpiry: 6)?.phase == .soon)
+        #expect(life(hoursToExpiry: 5.99)?.phase == .urgent)
+        #expect(life(hoursToExpiry: 4.2)?.bits == "00000100")
+
+        // Under an hour: minutes, never "0m", and no bit is set.
+        let minutes = try #require(life(hoursToExpiry: 0.71))
+        #expect(minutes.line == "SENSOR 42m" && minutes.phase == .urgent && minutes.hours == 0)
+        #expect(minutes.bits == "00000000")
+        #expect(minutes.plain == "Sensor 42 min")
+        #expect(life(hoursToExpiry: 0.001)?.line == "SENSOR 1m")
+    }
+
+    @Test("Sensor life: the grace period counts down to the real end, then ENDED") func lifeGrace() throws {
+        let atExpiry = try #require(life(hoursToExpiry: 0))
+        #expect(atExpiry.line == "GRACE 12h" && atExpiry.phase == .grace && atExpiry.bits == "00001100")
+        let inGrace = try #require(life(hoursToExpiry: -2.5))
+        #expect(inGrace.line == "GRACE 9h" && inGrace.phase == .grace && !inGrace.calm)
+        #expect(inGrace.plain == "Sensor grace 9 h")
+        #expect(life(hoursToExpiry: -11.49)?.line == "GRACE 30m")
+
+        let ended = try #require(life(hoursToExpiry: -12))
+        #expect(ended.line == "SENSOR ENDED" && ended.phase == .ended && ended.bits == "00000000")
+        #expect(ended.plain == "Sensor ended")
+        #expect(life(hoursToExpiry: -500)?.phase == .ended)
+    }
+
+    @Test("Sensor life: no grace period known, and missing data") func lifeWithoutGrace() throws {
+        // A G6: one end, no grace. The hours run to that end and there is no GRACE phase.
+        let g6 = SensorTimeline.Session(start: Self.lifeStart, ends: Self.lifeStart.addingTimeInterval(10 * 86400))
+        let late = try #require(
+            SensorLife.readout(session: g6, now: Self.lifeStart.addingTimeInterval(10 * 86400 - 3 * 3600))
+        )
+        #expect(late.line == "SENSOR 3h" && late.phase == .urgent)
+        #expect(SensorLife.readout(session: g6, now: Self.lifeStart.addingTimeInterval(10 * 86400))?.phase == .ended)
+
+        // Nothing to show: no session, no end, an end before the start.
+        #expect(SensorLife.readout(session: nil, now: Self.lifeStart) == nil)
+        #expect(SensorLife.readout(session: .init(start: Self.lifeStart, ends: nil), now: Self.lifeStart) == nil)
+        let backwards = SensorTimeline.Session(start: Self.lifeStart, ends: Self.lifeStart.addingTimeInterval(-60))
+        #expect(SensorLife.readout(session: backwards, now: Self.lifeStart) == nil)
+
+        // A grace start outside the session is ignored: the hours run to the end.
+        var odd = g6
+        odd.graceBegins = Self.lifeStart.addingTimeInterval(11 * 86400)
+        #expect(SensorLife.readout(session: odd, now: Self.lifeStart.addingTimeInterval(9 * 86400))?.line == "SENSOR 24h")
+    }
+
+    @Test("Sensor life: eight bits, and how strongly each is drawn") func lifeBits() {
+        #expect(SensorLife.bits(hours: 0) == "00000000")
+        #expect(SensorLife.bits(hours: 1) == "00000001")
+        #expect(SensorLife.bits(hours: 37) == "00100101")
+        #expect(SensorLife.bits(hours: 240) == "11110000")
+        #expect(SensorLife.bits(hours: 255) == "11111111")
+        #expect(SensorLife.bits(hours: 900) == "11111111")
+        #expect(SensorLife.bits(hours: -5) == "00000000")
+        // 00100101: the two leading zeros are dimmest, set bits full, zeros after the first set bit between.
+        let strengths = (0 ..< 8).map { SensorLife.bitOpacity(bits: "00100101", index: $0) }
+        #expect(strengths == [0.16, 0.16, 1, 0.34, 0.34, 1, 0.34, 1])
+        #expect((0 ..< 8).allSatisfy { SensorLife.bitOpacity(bits: "00000000", index: $0) == 0.16 })
+        #expect(SensorLife.bitOpacity(bits: "00100101", index: 8) == 0)
+    }
+
+    @Test("Sensor life: the switch, the stored grace start, and the snapshot") func lifeReported() throws {
+        let name = "SensorTimelineTests.life.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        #expect(SensorLife.isOn(defaults: defaults, safeMode: false))
+        #expect(!SensorLife.isOn(defaults: defaults, safeMode: true))
+        #expect(BaysylAddOnState.current(defaults: defaults, safeMode: false).sensorLife == true)
+        #expect(BaysylAddOnState.current(defaults: defaults, safeMode: true).sensorLife == false)
+
+        // A session stored before the grace start was kept gets it filled in, once, without counting as new.
+        let before = SensorTimeline.Session(start: Self.g7.start, ends: Self.g7.ends)
+        #expect(SensorSessionStore.record(before, in: defaults))
+        #expect(SensorSessionStore.load(from: defaults)?.graceBegins == nil)
+        #expect(SensorSessionStore.record(Self.g7, in: defaults))
+        #expect(SensorSessionStore.load(from: defaults) == SensorTimeline.Session(
+            start: Self.g7.start, ends: Self.g7.ends, graceBegins: Self.g7.graceBegins
+        ))
+        #expect(!SensorSessionStore.record(Self.g7, in: defaults))
+
+        // State in the snapshot, outside the fingerprint.
+        let now = Self.lifeStart.addingTimeInterval(10 * 86400 - 20.5 * 3600)
+        let plain = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        let state = plain.withSensorLife(defaults: defaults, now: now)
+        #expect(state.sensorHoursLeft == 20 && state.sensorLifePhase == "soon")
+        #expect(state.fingerprintForm == plain.fingerprintForm)
+        let json = try #require(
+            JSONSerialization.jsonObject(with: try JSONCoding.encoder.encode(state)) as? [String: Any]
+        )
+        #expect(json["sensorLife"] as? Bool == true)
+        #expect(json["sensorHoursLeft"] as? Int == 20)
+        #expect(json["sensorLifePhase"] as? String == "soon")
+
+        // Switch off (a setting: the fingerprint changes) and safe mode: no state is reported.
+        defaults.set(false, forKey: BaysylAddOns.sensorLifeKey)
+        let off = BaysylAddOnState.current(defaults: defaults, safeMode: false).withSensorLife(defaults: defaults, now: now)
+        #expect(off.sensorLife == false && off.sensorHoursLeft == nil && off.sensorLifePhase == nil)
+        #expect(off.fingerprintForm != plain.fingerprintForm)
+        #expect(BaysylAddOnsSettingsSection.sensorLifeTitle == "Sensor life")
+    }
 }

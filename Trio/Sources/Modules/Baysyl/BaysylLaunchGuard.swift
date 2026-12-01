@@ -558,6 +558,9 @@ enum BaysylAddOns {
     /// On by default.
     static let sensorMarkersKey = "bryan.addons.sensorMarkers"
 
+    /// "Sensor life": a line on Home with the hours the CGM sensor session has left. On by default.
+    static let sensorLifeKey = "bryan.addons.sensorLife"
+
     /// "Tell me when Baysyl goes quiet": one notification when the brief shows the Mac has stopped checking
     /// in. A sub-switch of "Baysyl brief"; the sub-switch itself starts on.
     static let quietNoticeKey = "bryan.addons.brief.quietNotice"
@@ -605,6 +608,11 @@ enum BaysylAddOns {
     /// Workouts are drawn on the Home chart. On by default, off in safe mode.
     static var workoutMarkers: Bool {
         isOn(key: workoutMarkersKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
+    }
+
+    /// The sensor life readout is shown on Home. On by default, off in safe mode.
+    static var sensorLife: Bool {
+        isOn(key: sensorLifeKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
     }
 
     /// Sensor changes are drawn on the Home chart. On by default, off in safe mode.
