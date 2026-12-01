@@ -15,7 +15,7 @@ final class FrameScrubber: ObservableObject {
 
     private var videoStart = 0.0
     private var seeking = false
-    private var queuedSeek: CMTime?
+    private var queuedSeek: (time: CMTime, exact: Bool)?
     private var timeObserver: Any?
 
     /// Race time of the frame on screen.
@@ -83,11 +83,17 @@ final class FrameScrubber: ObservableObject {
 
     func step(_ count: Int) { show(frame: index + count) }
 
-    func show(frame i: Int) {
+    /// `exact: false` lets the player show the nearest quick-to-decode picture, for fast scrolling;
+    /// call again with `exact: true` when the finger lifts.
+    func show(frame i: Int, exact: Bool = true) {
         guard !frames.isEmpty else { return }
         stopPlayback()
         index = min(max(0, i), frames.count - 1)
-        seek(frames[index])
+        seek(frames[index], exact: exact)
+    }
+
+    func frameIndex(forRaceTime t: Double) -> Int {
+        nearestFrame(toFileSeconds: t - videoStart + (frames.first?.seconds ?? 0))
     }
 
     func togglePlay() {
@@ -130,19 +136,20 @@ final class FrameScrubber: ObservableObject {
     }
 
     /// Exact-frame seeks, never more than one in flight, so dragging stays smooth.
-    private func seek(_ time: CMTime) {
+    private func seek(_ time: CMTime, exact: Bool = true) {
         if seeking {
-            queuedSeek = time
+            queuedSeek = (time, exact)
             return
         }
         seeking = true
-        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        let tolerance = exact ? CMTime.zero : CMTime(value: 1, timescale: 4)
+        player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
                 self.seeking = false
                 if let next = self.queuedSeek {
                     self.queuedSeek = nil
-                    self.seek(next)
+                    self.seek(next.time, exact: next.exact)
                 }
             }
         }
@@ -185,6 +192,15 @@ struct VideoReviewView: View {
     @State private var zoom: CGFloat = 1
     @State private var zoomAtPinchStart: CGFloat = 1
     @State private var clip: ClipState = .idle
+    @State private var shareItem: SharedClip?
+    @State private var scrubbingTimeline = false
+    @AppStorage("clipSeconds") private var clipSeconds = 2.0
+    @AppStorage("clipSlowdown") private var clipSlowdown = 4.0
+
+    private struct SharedClip: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
 
     private enum ClipState: Equatable {
         case idle, saving, saved
@@ -215,6 +231,9 @@ struct VideoReviewView: View {
         }
         .environment(\.colorScheme, .dark)
         .onDisappear { scrubber.pause() }
+        .sheet(item: $shareItem) { item in
+            ActivityView(items: [item.url])
+        }
     }
 
     // MARK: Picture
@@ -276,7 +295,7 @@ struct VideoReviewView: View {
         case .idle:
             EmptyView()
         case .saving:
-            toast("Making a slow-motion clip of these 4 seconds…")
+            toast("Making a slow-motion clip…")
         case .saved:
             toast("Saved to Photos ✓")
         case .failed(let reason):
@@ -296,30 +315,51 @@ struct VideoReviewView: View {
             .allowsHitTesting(false)
     }
 
-    /// Saves the 2 seconds either side of the frame on screen to Photos, at quarter speed,
-    /// with the race clock and the finish line drawn in.
-    private func saveClip(file: String) {
+    private var speedName: String { clipSlowdown >= 8 ? "⅛" : "¼" }
+
+    /// Makes a slow-motion clip of the seconds either side of the frame on screen,
+    /// with the race clock and the neon finish line drawn on every frame, then hands it on.
+    private func makeClip(file: String, then use: @escaping (URL) async throws -> Void) {
         guard let race, !scrubber.frames.isEmpty else { return }
         scrubber.pause()
         let line = race.line ?? defaultLine
         let center = scrubber.assetTime
         let zero = scrubber.raceTimeAtAssetZero
+        let seconds = clipSeconds
+        let slowdown = clipSlowdown
         clip = .saving
         Task {
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent("Finish \(formatTime(zero + center).replacingOccurrences(of: ":", with: "-")).mov")
+            let name = "Finish \(formatTime(zero + center).replacingOccurrences(of: ":", with: "-"))"
+            let output = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).mov")
             do {
-                try await ClipExporter.export(source: Store.videoURL(file), center: center, raceTimeAtZero: zero,
+                try await ClipExporter.export(source: Store.videoURL(file), center: center,
+                                              before: seconds, after: seconds, slowdown: slowdown,
+                                              raceTimeAtZero: zero,
                                               line: (CGPoint(x: line.x1, y: line.y1), CGPoint(x: line.x2, y: line.y2)),
                                               to: output)
-                try await PhotoSaver.save(video: output)
-                clip = .saved
+                try await use(output)
             } catch {
                 clip = .failed(error.localizedDescription)
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if clip != .saving { clip = .idle }
             }
-            try? FileManager.default.removeItem(at: output)
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if clip != .saving { clip = .idle }
+        }
+    }
+
+    private func saveClip(file: String) {
+        makeClip(file: file) { url in
+            try await PhotoSaver.save(video: url)
+            try? FileManager.default.removeItem(at: url)
+            clip = .saved
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if clip == .saved { clip = .idle }
+        }
+    }
+
+    private func shareClip(file: String) {
+        makeClip(file: file) { url in
+            clip = .idle
+            shareItem = SharedClip(url: url)
         }
     }
 
@@ -341,24 +381,60 @@ struct VideoReviewView: View {
                     .liquidBackground(tint: .black, cornerRadius: 14)
             }
             Spacer()
-            Button {
-                saveClip(file: file)
+            // Tap saves; press and hold to choose clip length and speed.
+            Menu {
+                Section("Seconds each side of the frame") {
+                    ForEach([1.0, 2.0, 3.0], id: \.self) { value in
+                        Button {
+                            clipSeconds = value
+                        } label: {
+                            Label("±\(Int(value)) s", systemImage: clipSeconds == value ? "checkmark" : "")
+                        }
+                    }
+                }
+                Section("Speed") {
+                    Button {
+                        clipSlowdown = 4
+                    } label: {
+                        Label("¼ speed", systemImage: clipSlowdown == 4 ? "checkmark" : "")
+                    }
+                    Button {
+                        clipSlowdown = 8
+                    } label: {
+                        Label("⅛ speed", systemImage: clipSlowdown == 8 ? "checkmark" : "")
+                    }
+                }
             } label: {
-                Label(clip == .saving ? "Saving…" : "Save ±2 s", systemImage: "square.and.arrow.down")
+                Label(clip == .saving ? "Saving…" : "Save ±\(Int(clipSeconds)) s \(speedName)",
+                      systemImage: "square.and.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 40)
                     .liquidBackground(tint: Neon.line, cornerRadius: 20)
+            } primaryAction: {
+                saveClip(file: file)
             }
             .disabled(clip == .saving || scrubber.frames.isEmpty)
-            ShareLink(item: Store.videoURL(file)) {
+            Menu {
+                Button {
+                    shareClip(file: file)
+                } label: {
+                    Label("Clip with finish line (±\(Int(clipSeconds)) s, \(speedName) speed)", systemImage: "film")
+                }
+                ShareLink(item: Store.videoURL(file)) {
+                    Label("Whole race video (no line)", systemImage: "video")
+                }
+            } label: {
                 Image(systemName: "square.and.arrow.up")
                     .font(.headline)
                     .foregroundColor(.white)
                     .frame(width: 40, height: 40)
                     .liquidBackground(tint: .black, cornerRadius: 20)
+            } primaryAction: {
+                shareClip(file: file)
             }
+            .disabled(clip == .saving || scrubber.frames.isEmpty)
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)
@@ -379,6 +455,7 @@ struct VideoReviewView: View {
                         .foregroundColor(.gray)
                 }
             }
+            timeline(race)
             HStack(spacing: 8) {
                 stepButton("−10") { scrubber.step(-10) }
                 stepButton("−1") { scrubber.step(-1) }
@@ -413,6 +490,50 @@ struct VideoReviewView: View {
         .disabled(scrubber.frames.isEmpty)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    /// The whole race video end to end, with a pink tick at each finish. Drag to fly through it;
+    /// it settles on the exact frame when you let go.
+    private func timeline(_ race: Race) -> some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let mid = geo.size.height / 2
+            let last = CGFloat(max(scrubber.frames.count - 1, 1))
+            let x: (Int) -> CGFloat = { width * CGFloat($0) / last }
+            ZStack {
+                Capsule()
+                    .fill(Color.white.opacity(0.18))
+                    .frame(width: width, height: 6)
+                    .position(x: width / 2, y: mid)
+                ForEach(Array(race.splits.enumerated()), id: \.offset) { index, time in
+                    Capsule()
+                        .fill(Neon.line)
+                        .frame(width: 3, height: selected == index ? 26 : 18)
+                        .shadow(color: Neon.line, radius: 3)
+                        .position(x: x(scrubber.frameIndex(forRaceTime: time)), y: mid)
+                }
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: scrubbingTimeline ? 26 : 20, height: scrubbingTimeline ? 26 : 20)
+                    .shadow(radius: 3)
+                    .position(x: x(scrubber.index), y: mid)
+            }
+            .frame(width: width, height: geo.size.height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        scrubbingTimeline = true
+                        let fraction = min(max(0, drag.location.x / max(width, 1)), 1)
+                        scrubber.show(frame: Int((fraction * last).rounded()), exact: false)
+                    }
+                    .onEnded { _ in
+                        scrubbingTimeline = false
+                        scrubber.show(frame: scrubber.index, exact: true)
+                    }
+            )
+        }
+        .frame(height: 34)
     }
 
     private func stepButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -471,6 +592,17 @@ struct VideoReviewView: View {
             }
         }
     }
+}
+
+/// The system share sheet (AirDrop, Messages, Save Video, and so on).
+struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// Shows whatever frame the player is parked on.

@@ -120,7 +120,7 @@ enum ClipExporter {
         let pink = CGColor(red: 1, green: 0, blue: 0.486, alpha: 1)
         context.setLineCap(.round)
         context.setStrokeColor(pink)
-        context.setLineWidth(max(2, size.height * 0.0025))
+        context.setLineWidth(max(3, size.height * 0.0032))
         // Glow pass, then a crisp core on top.
         context.setShadow(offset: .zero, blur: size.height * 0.01, color: pink)
         context.move(to: p1)

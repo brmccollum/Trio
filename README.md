@@ -18,10 +18,10 @@ Flip the switch at the top from **Stopwatch** to **Video** (only while the clock
 1. **START** works as before, and also starts filming at the fastest rate the phone has (240 frames a second on most iPhones).
 2. Tap the pad as boats cross, exactly as in Stopwatch mode.
 3. **Hold to STOP** ends the race and the filming, then opens the finish video on the frame of your first tap.
-4. Step with **−1 / +1** (one frame, about 4 thousandths of a second) or **−10 / +10**, drag sideways on the picture to jog, or play at quarter speed. Pinch, or double-tap, to zoom in on the neon line.
+4. Drag along the timeline (pink ticks are your finishes) to fly through the race, then step with **−1 / +1** (one frame, about 4 thousandths of a second) or **−10 / +10**, drag sideways on the picture to jog, or play at quarter speed. Pinch, or double-tap, to zoom in on the neon line.
 5. When the bow is on the line, tap **Move #1 to this frame**. Tap the next finish along the bottom and repeat. **Add finish here** adds a boat you missed; press and hold a finish to delete it.
 
-6. **Save ±2 s** saves the 2 seconds either side of the frame on screen to Photos as a quarter-speed slow-motion clip, with the race clock and the neon line drawn on every frame. Park on a finish first, then save. The first time, iPhone asks to let Dock Timer add to Photos (it never reads your photos).
+6. **Save ±2 s** saves the 2 seconds either side of the frame on screen to Photos as a quarter-speed slow-motion clip, with the race clock and the neon line drawn on every frame. Park on a finish first, then save. Press and hold the button to choose ±1, ±2 or ±3 seconds and ¼ or ⅛ speed. The share button sends the same clip (AirDrop, Messages, Files); press and hold it to send the whole race video instead (that one has no line). The first time, iPhone asks to let Dock Timer add to Photos (it never reads your photos).
 
 The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos are large (roughly a gigabyte for a four-minute race), stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
 
