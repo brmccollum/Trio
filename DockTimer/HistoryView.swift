@@ -39,6 +39,13 @@ struct HistoryView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+                ToolbarItem(placement: .cancellationAction) {
+                    NavigationLink {
+                        LabsView(timer: timer)
+                    } label: {
+                        Label("Labs", systemImage: "flask")
+                    }
+                }
             }
         }
     }

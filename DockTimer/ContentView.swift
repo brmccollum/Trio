@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var showLink = false
     @State private var adjusting: ReviewTarget?
 
+
     var body: some View {
         GeometryReader { geo in
             if mode == .video {

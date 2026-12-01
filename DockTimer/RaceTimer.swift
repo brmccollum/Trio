@@ -29,6 +29,10 @@ struct Race: Identifiable, Codable, Equatable {
     var goSoundStart: Double?
     /// Where START was tapped by hand, as a time in the radio clip (kept even if the start is moved).
     var goTapClipTime: Double?
+    /// The finishes exactly as tapped, kept at STOP (moved with the start), for Labs timing stats.
+    var tappedSplits: [Double]?
+    /// Labs: paddler names by place.
+    var names: [String]?
 }
 
 enum Clock {
@@ -159,6 +163,7 @@ final class RaceTimer: ObservableObject {
             race.splits = race.splits.map { $0 + delta }
             race.videoStart = race.videoStart.map { $0 + delta }
             race.goSoundStart = race.goSoundStart.map { $0 + delta }
+            race.tappedSplits = race.tappedSplits.map { taps in taps.map { $0 + delta } }
             race.startAdjust = (race.startAdjust ?? 0) + delta
         }
     }
@@ -167,6 +172,7 @@ final class RaceTimer: ObservableObject {
         guard phase == .running else { return }
         stoppedElapsed = Clock.continuous() - startTime
         phase = .stopped
+        current?.tappedSplits = current?.splits
         save()
     }
 
@@ -271,6 +277,10 @@ final class RaceTimer: ObservableObject {
             $0.goTapClipTime = $0.goCorrection.map { offset + $0 }
         }
         if !found { try? FileManager.default.removeItem(at: Store.soundURL(file)) }
+    }
+
+    func setNames(raceID: UUID, names: [String]) {
+        update(raceID) { $0.names = names }
     }
 
     func setLine(raceID: UUID, line: FinishLine) {

@@ -54,6 +54,15 @@ The starter phone sends the exact moment its START was touched, not just "go". B
 
 Tapped START late on a radio "go", or early? After STOP, tap **Adjust start** under the clock (or in History, the clock-arrow button on a race), and add or take off the delay in hundredths. Every time in that race, and its video, moves by the same amount.
 
+## Labs (beta)
+
+Try-out features, kept apart from the main app: **History > Labs** (flask icon). They don't change a race unless you press a button that says so.
+
+- **Photo finish** (video races): the picture under the neon line, frame after frame, laid side by side, so time runs left to right and each boat is a shape whose left edge is its bow reaching the line. Your finishes are marked in orange and the boats it found in green, lane by lane, ignoring brief flickers like paddle blades. Tap the picture to pick a moment and set a finish there. Covers 3 s before your first finish to 2 s after your last.
+- **Name the finishers:** pick a race, then tap names from the roster in finishing order; each fills the next unnamed finish. Share the named results as text.
+- **Roster:** the paddlers' names, kept on the phone.
+- **Timing stats:** how far your finish taps were from where you moved them in video review, and your START taps from the radio GO: average, middle value, spread. Finish stats count races recorded from this version on.
+
 ## Building to TestFlight from the browser (no Mac)
 
 This works the same way as the Loop and Trio browser builds and reuses the same Apple setup. It only works when this folder is the root of its own GitHub repository.

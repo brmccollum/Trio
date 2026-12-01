@@ -14,6 +14,8 @@
 		D0C000000000000000000015 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000005 /* HistoryView.swift */; };
 		D0C000000000000000000017 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000007 /* VideoRecorder.swift */; };
 		D0C00000000000000000001B /* TimeSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000B /* TimeSync.swift */; };
+		D0C00000000000000000001F /* LineScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000F /* LineScan.swift */; };
+		D0C000000000000000000021 /* Labs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000010 /* Labs.swift */; };
 		D0C00000000000000000001E /* OnsetFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000E /* OnsetFinder.swift */; };
 		D0C00000000000000000001D /* GoListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000D /* GoListener.swift */; };
 		D0C00000000000000000001C /* StartLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000C /* StartLink.swift */; };
@@ -31,6 +33,8 @@
 		D0C000000000000000000005 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000007 /* VideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorder.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000B /* TimeSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeSync.swift; sourceTree = "<group>"; };
+		D0C00000000000000000000F /* LineScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineScan.swift; sourceTree = "<group>"; };
+		D0C000000000000000000010 /* Labs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Labs.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000E /* OnsetFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnsetFinder.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000D /* GoListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoListener.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000C /* StartLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartLink.swift; sourceTree = "<group>"; };
@@ -76,6 +80,8 @@
 				D0C00000000000000000000C /* StartLink.swift */,
 				D0C00000000000000000000D /* GoListener.swift */,
 				D0C00000000000000000000E /* OnsetFinder.swift */,
+				D0C00000000000000000000F /* LineScan.swift */,
+				D0C000000000000000000010 /* Labs.swift */,
 				D0C000000000000000000006 /* Assets.xcassets */,
 			);
 			path = DockTimer;
@@ -171,6 +177,8 @@
 				D0C00000000000000000001C /* StartLink.swift in Sources */,
 				D0C00000000000000000001D /* GoListener.swift in Sources */,
 				D0C00000000000000000001E /* OnsetFinder.swift in Sources */,
+				D0C00000000000000000001F /* LineScan.swift in Sources */,
+				D0C000000000000000000021 /* Labs.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
