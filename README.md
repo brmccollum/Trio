@@ -21,6 +21,8 @@ Flip the switch at the top from **Stopwatch** to **Video** (only while the clock
 4. Step with **−1 / +1** (one frame, about 4 thousandths of a second) or **−10 / +10**, drag sideways on the picture to jog, or play at quarter speed. Pinch, or double-tap, to zoom in on the neon line.
 5. When the bow is on the line, tap **Move #1 to this frame**. Tap the next finish along the bottom and repeat. **Add finish here** adds a boat you missed; press and hold a finish to delete it.
 
+6. **Save ±2 s** saves the 2 seconds either side of the frame on screen to Photos as a quarter-speed slow-motion clip, with the race clock and the neon line drawn on every frame. Park on a finish first, then save. The first time, iPhone asks to let Dock Timer add to Photos (it never reads your photos).
+
 The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos are large (roughly a gigabyte for a four-minute race), stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
 
 ## Building to TestFlight from the browser (no Mac)

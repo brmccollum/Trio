@@ -21,6 +21,10 @@ final class FrameScrubber: ObservableObject {
     /// Race time of the frame on screen.
     var raceTime: Double { raceTime(ofFrame: index) }
 
+    /// The frame on screen as a time in the movie file, and the race time of the movie's zero.
+    var assetTime: Double { frames.indices.contains(index) ? frames[index].seconds : 0 }
+    var raceTimeAtAssetZero: Double { videoStart - (frames.first?.seconds ?? 0) }
+
     var frameRate: Double {
         guard frames.count > 1 else { return 0 }
         return Double(frames.count - 1) / (frames[frames.count - 1].seconds - frames[0].seconds)
@@ -180,6 +184,12 @@ struct VideoReviewView: View {
     @State private var dragStartFrame: Int?
     @State private var zoom: CGFloat = 1
     @State private var zoomAtPinchStart: CGFloat = 1
+    @State private var clip: ClipState = .idle
+
+    private enum ClipState: Equatable {
+        case idle, saving, saved
+        case failed(String)
+    }
 
     private var race: Race? { timer.race(id: raceID) }
 
@@ -257,6 +267,60 @@ struct VideoReviewView: View {
             }
         }
         .overlay(alignment: .top) { topBar(file: file) }
+        .overlay(alignment: .bottom) { clipToast }
+    }
+
+    @ViewBuilder
+    private var clipToast: some View {
+        switch clip {
+        case .idle:
+            EmptyView()
+        case .saving:
+            toast("Making a slow-motion clip of these 4 seconds…")
+        case .saved:
+            toast("Saved to Photos ✓")
+        case .failed(let reason):
+            toast(reason)
+        }
+    }
+
+    private func toast(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(.white)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .liquidBackground(tint: .black, cornerRadius: 16)
+            .padding(12)
+            .allowsHitTesting(false)
+    }
+
+    /// Saves the 2 seconds either side of the frame on screen to Photos, at quarter speed,
+    /// with the race clock and the finish line drawn in.
+    private func saveClip(file: String) {
+        guard let race, !scrubber.frames.isEmpty else { return }
+        scrubber.pause()
+        let line = race.line ?? defaultLine
+        let center = scrubber.assetTime
+        let zero = scrubber.raceTimeAtAssetZero
+        clip = .saving
+        Task {
+            let output = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Finish \(formatTime(zero + center).replacingOccurrences(of: ":", with: "-")).mov")
+            do {
+                try await ClipExporter.export(source: Store.videoURL(file), center: center, raceTimeAtZero: zero,
+                                              line: (CGPoint(x: line.x1, y: line.y1), CGPoint(x: line.x2, y: line.y2)),
+                                              to: output)
+                try await PhotoSaver.save(video: output)
+                clip = .saved
+            } catch {
+                clip = .failed(error.localizedDescription)
+            }
+            try? FileManager.default.removeItem(at: output)
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if clip != .saving { clip = .idle }
+        }
     }
 
     private func topBar(file: String) -> some View {
@@ -277,6 +341,17 @@ struct VideoReviewView: View {
                     .liquidBackground(tint: .black, cornerRadius: 14)
             }
             Spacer()
+            Button {
+                saveClip(file: file)
+            } label: {
+                Label(clip == .saving ? "Saving…" : "Save ±2 s", systemImage: "square.and.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .liquidBackground(tint: Neon.line, cornerRadius: 20)
+            }
+            .disabled(clip == .saving || scrubber.frames.isEmpty)
             ShareLink(item: Store.videoURL(file)) {
                 Image(systemName: "square.and.arrow.up")
                     .font(.headline)
