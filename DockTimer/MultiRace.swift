@@ -1,0 +1,284 @@
+import AVFoundation
+import SwiftUI
+
+/// Labs "Multi-race link": several races on the water at once, each with its own clock and tap pad.
+/// Finished races go into History like any other race.
+@MainActor
+final class HeatBoard: ObservableObject {
+    struct Heat: Identifiable {
+        var race: Race
+        let number: Int
+        /// Start on the continuous clock.
+        var start: Double
+        var id: UUID { race.id }
+    }
+
+    static let maxHeats = 4
+    @Published private(set) var heats: [Heat] = []
+    private var nextNumber = 1
+    private let timer: RaceTimer
+
+    /// Each finish as it is tapped (for the live feed to the starter).
+    var onFinish: ((Heat, Int, Double) -> Void)?
+    /// A race finished (STOP held), with its finishes.
+    var onDone: ((Heat) -> Void)?
+
+    init(timer: RaceTimer) {
+        self.timer = timer
+    }
+
+    /// Starts a race at `start` (continuous clock). `number` comes from the starter phone.
+    @discardableResult
+    func start(at start: Double, number: Int?, fromStarter: Bool) -> Heat? {
+        if let number, heats.contains(where: { $0.number == number }) { return nil }
+        guard heats.count < Self.maxHeats else { return nil }
+        let n = number ?? nextNumber
+        nextNumber = max(nextNumber, n + 1)
+        let race = Race(startedAt: Date().addingTimeInterval(start - Clock.continuous()), splits: [],
+                        linkedStart: fromStarter ? true : nil)
+        let heat = Heat(race: race, number: n, start: start)
+        heats.append(heat)
+        return heat
+    }
+
+    func tap(_ heatID: UUID, uptime: TimeInterval) {
+        guard let i = heats.firstIndex(where: { $0.id == heatID }) else { return }
+        let split = Clock.continuousTime(forEventUptime: uptime) - heats[i].start
+        guard split >= RaceTimer.startGuard else { return }
+        heats[i].race.splits.append(split)
+        heats[i].race.splits.sort()
+        let place = (heats[i].race.splits.firstIndex(of: split) ?? 0) + 1
+        onFinish?(heats[i], place, split)
+    }
+
+    func deleteLastFinish(_ heatID: UUID) {
+        guard let i = heats.firstIndex(where: { $0.id == heatID }), !heats[i].race.splits.isEmpty else { return }
+        heats[i].race.splits.removeLast()
+    }
+
+    /// Ends a race and files it in History. Returns it (for attaching video later).
+    @discardableResult
+    func stop(_ heatID: UUID, keepEvenIfEmpty: Bool) -> Heat? {
+        guard let i = heats.firstIndex(where: { $0.id == heatID }) else { return nil }
+        var heat = heats.remove(at: i)
+        heat.race.tappedSplits = heat.race.splits
+        if keepEvenIfEmpty || heat.race.isWorthKeeping { timer.archive(heat.race) }
+        onDone?(heat)
+        return heat
+    }
+
+    /// A false start from the starter: drop that race if nobody has finished.
+    func cancel(number: Int?) {
+        let target = number.flatMap { n in heats.first { $0.number == n } } ?? heats.last
+        guard let target, target.race.splits.isEmpty else { return }
+        heats.removeAll { $0.id == target.id }
+    }
+
+    func elapsed(_ heat: Heat) -> Double { Clock.continuous() - heat.start }
+}
+
+/// The finish phone's screen in multi-race mode: one pad per race in a grid, with the camera behind
+/// in Video mode.
+struct MultiRaceBoard: View {
+    @ObservedObject var board: HeatBoard
+    @ObservedObject var timer: RaceTimer
+    @ObservedObject var camera: VideoRecorder
+    @ObservedObject var link: StartLink
+    @Binding var mode: TimerMode
+    @Binding var finishLine: FinishLine
+    @Binding var showHistory: Bool
+    @Binding var showLink: Bool
+    /// Races being filmed in the current recording, with their starts.
+    @State private var filming: [(id: UUID, start: Double)] = []
+
+    private static let tints: [Color] = [.orange, .cyan, .purple, .green]
+
+    var body: some View {
+        VStack(spacing: 6) {
+            header
+            ZStack {
+                if mode == .video {
+                    Color.black
+                    if camera.status == .ready { CameraPreview(session: camera.session) }
+                }
+                grid
+                if mode == .video {
+                    FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
+                                      editable: board.heats.isEmpty && camera.status == .ready)
+                }
+            }
+        }
+        .onChange(of: board.heats.count) { count in filmingChanged(count) }
+    }
+
+    private var header: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                Picker("Mode", selection: $mode) {
+                    ForEach(TimerMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!board.heats.isEmpty)
+                Button { showLink = true } label: {
+                    Image(systemName: link.role == .finish ? "link.circle.fill" : "link")
+                        .font(.title3)
+                        .foregroundColor(link.role == .finish ? (link.peerLinked ? .green : .orange) : .accentColor)
+                }
+                Button("History") { showHistory = true }
+                    .disabled(!board.heats.isEmpty)
+            }
+            HStack {
+                Label("Multi-race (Labs)", systemImage: "square.grid.2x2")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.purple)
+                Spacer()
+                if link.role == .finish { LinkStatus(link: link) }
+            }
+            if camera.isRecording {
+                Text("● filming all races").font(.caption.weight(.bold)).foregroundColor(.red)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+    }
+
+    @ViewBuilder
+    private var grid: some View {
+        let heats = board.heats
+        GeometryReader { geo in
+            let spacing: CGFloat = 8
+            if heats.isEmpty {
+                waitingPad.padding(spacing)
+            } else if heats.count == 1 {
+                heatPad(heats[0]).padding(spacing)
+            } else if heats.count == 2 {
+                VStack(spacing: spacing) {
+                    heatPad(heats[0])
+                    heatPad(heats[1])
+                }
+                .padding(spacing)
+            } else {
+                let w = (geo.size.width - spacing * 3) / 2, h = (geo.size.height - spacing * 3) / 2
+                LazyVGrid(columns: [GridItem(.fixed(w), spacing: spacing), GridItem(.fixed(w), spacing: spacing)],
+                          spacing: spacing) {
+                    ForEach(heats) { heat in heatPad(heat).frame(height: h) }
+                    if heats.count == 3 { emptySlot.frame(height: h) }
+                }
+                .padding(spacing)
+            }
+        }
+    }
+
+    /// No race running: a START pad for starting by hand, or the wait for the starter.
+    private var waitingPad: some View {
+        TapPad(color: mode == .video ? .clear : .systemGreen) { timestamp in
+            board.start(at: Clock.continuousTime(forEventUptime: timestamp), number: nil, fromStarter: false)
+        }
+        .modifier(PadStyle(video: mode == .video, tint: .green))
+        .overlay(
+            VStack(spacing: 6) {
+                Text("START").font(.system(size: 60, weight: .black))
+                Text(link.peerLinked ? "or wait for the starter phone" : "races start here or from a linked starter phone")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundColor(mode == .video ? .white : .black.opacity(0.7))
+            .allowsHitTesting(false)
+        )
+    }
+
+    private var emptySlot: some View {
+        RoundedRectangle(cornerRadius: 20)
+            .strokeBorder(Color.gray.opacity(0.4), style: StrokeStyle(lineWidth: 2, dash: [6]))
+            .overlay(Text("next race goes here").font(.caption).foregroundColor(.secondary))
+    }
+
+    private func heatPad(_ heat: HeatBoard.Heat) -> some View {
+        let tint = Self.tints[(heat.number - 1) % Self.tints.count]
+        return TapPad(color: mode == .video ? .clear : UIColor(tint)) { timestamp in
+            board.tap(heat.id, uptime: timestamp)
+        }
+        .modifier(PadStyle(video: mode == .video, tint: tint))
+        .overlay(alignment: .top) {
+            VStack(spacing: 2) {
+                Text("RACE \(heat.number)").font(.headline.weight(.black))
+                TimelineView(.animation) { _ in
+                    Text(formatTime(board.elapsed(heat)))
+                        .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                }
+                if let last = heat.race.splits.last {
+                    Text("\(heat.race.splits.count) · \(formatTime(last))")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                }
+            }
+            .foregroundColor(mode == .video ? .white : .black.opacity(0.75))
+            .shadow(color: mode == .video ? .black.opacity(0.6) : .clear, radius: 3)
+            .padding(.top, 8)
+            .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 6) {
+                if !heat.race.splits.isEmpty {
+                    Button {
+                        board.deleteLastFinish(heat.id)
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.subheadline.weight(.bold))
+                            .frame(width: 36, height: 32)
+                            .background(Color.black.opacity(0.35))
+                            .foregroundColor(.white)
+                            .clipShape(Capsule())
+                    }
+                }
+                // Hold, so a stray touch can't end a race.
+                Text("Hold to stop")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(Color.red.opacity(0.85))
+                    .clipShape(Capsule())
+                    .onLongPressGesture(minimumDuration: 0.6) {
+                        board.stop(heat.id, keepEvenIfEmpty: camera.isRecording)
+                    }
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    /// One recording covers every race on the water: it starts with the first race and stops with the last.
+    private func filmingChanged(_ count: Int) {
+        guard mode == .video, camera.status == .ready else { return }
+        for heat in board.heats where !filming.contains(where: { $0.id == heat.id }) {
+            filming.append((heat.id, heat.start))
+        }
+        if count > 0, !camera.isRecording, !camera.isSaving, let first = board.heats.first {
+            camera.startRecording(raceID: first.id)
+        } else if count == 0, camera.isRecording {
+            let races = filming
+            filming = []
+            camera.stopRecording { recording in
+                guard let recording else { return }
+                for race in races {
+                    timer.attachVideo(raceID: race.id, file: recording.file,
+                                      start: recording.firstFrame - race.start, line: finishLine)
+                }
+            }
+        }
+    }
+}
+
+/// Solid colour normally; see-through glass over the camera in Video mode.
+private struct PadStyle: ViewModifier {
+    let video: Bool
+    let tint: Color
+
+    func body(content: Content) -> some View {
+        if video {
+            content
+                .liquidBackground(tint: tint, cornerRadius: 20)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        } else {
+            content.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+}

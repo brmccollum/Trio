@@ -6,6 +6,7 @@ struct LabsView: View {
     @ObservedObject var timer: RaceTimer
     @AppStorage("labsOn") private var labsOn = false
     @AppStorage("labsTagging") private var labsTagging = false
+    @AppStorage("labsMultiRace") private var labsMultiRace = false
 
     var body: some View {
         List {
@@ -23,6 +24,13 @@ struct LabsView: View {
 
     @ViewBuilder
     private var labs: some View {
+        Section {
+            Toggle("Multi-race link", isOn: $labsMultiRace)
+        } header: {
+            Text("Several races at once")
+        } footer: {
+            Text("Replaces the main screen with up to 4 races at once, one tap pad each. A linked starter phone can start the next race while others are still on the course, and sees every finish live. Turn off to go back to the normal screen.")
+        }
         Section {
             Toggle("Tag videos with GPS and exact time", isOn: $labsTagging)
             NavigationLink {

@@ -63,6 +63,10 @@ Try-out features, kept apart from the main app: **History > Labs**. Turn on **La
 - **Measure distance:** mark A, walk, mark B; distance by GPS with a give-or-take figure (usually a few metres in the open).
 - **Course length from two phones:** with tagging on and a starter phone linked, the starter shares its GPS position; the race then shows the course length, start phone to finish phone, with a give-or-take figure.
 
+### Multi-race link (Labs)
+
+Turn on **Multi-race link** in Labs and the main screen becomes a board for up to 4 races at once, in a grid: one tap pad per race, each with its own clock, its last finish, an undo, and Hold to stop. The linked starter phone numbers its races and can start the next one while others are still on the course; each new race appears as a new pad. Every finish goes back to the starter phone live, and the starter's screen shows each race's clock and finishes, with a false-start cancel per race. With no race running, the board's START pad starts one by hand. In Video mode one recording covers every race on the water, and each race is placed on it by its own start. Turn the switch off for the normal screen.
+
 ### Trying the two-phone link on a Mac
 
 `bash scripts/two-phone-sim.sh` builds Dock Timer and opens two simulated iPhones in the Simulator app: **Finish phone** (Labs GPS tagging on) and **Start phone**, set about 500 m apart. Link them with the code and click START on the Start phone; the printed steps walk through it.

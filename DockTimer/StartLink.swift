@@ -106,8 +106,22 @@ final class StartLink: ObservableObject {
     @Published private(set) var peerWantsGPS = false
 
     /// Called on the finish phone with the start moment on this phone's continuous clock.
-    var onRemoteStart: ((Double) -> Void)?
-    var onRemoteCancel: (() -> Void)?
+    /// Start on this phone's continuous clock, and the starter's race number (older starters send none).
+    var onRemoteStart: ((Double, Int?) -> Void)?
+    /// A false start; the race number it is for, if known.
+    var onRemoteCancel: ((Int?) -> Void)?
+
+    // Starter side: races sent, and the finishes coming back from the finish phone.
+    struct SentRace: Identifiable, Equatable {
+        let number: Int
+        let startedAt: TimeInterval   // touch uptime
+        var finishes: [Double] = []
+        var done = false
+        var cancelled = false
+        var id: Int { number }
+    }
+    @Published private(set) var sentRaces: [SentRace] = []
+    private var nextRaceNumber = 1
 
     private var offset: Double?
     private var relay: Relay?
@@ -192,22 +206,45 @@ final class StartLink: ObservableObject {
     // MARK: Starter
 
     /// Sends the exact shared time of a touch. Sent twice, since a dock is not the best place for signal.
+    /// Returns the race number sent, or nil if the clock isn't set yet.
     @discardableResult
-    func sendStart(touchUptime: TimeInterval) -> Bool {
-        guard role == .starter, let offset else { return false }
+    func sendStart(touchUptime: TimeInterval) -> Int? {
+        guard role == .starter, let offset else { return nil }
         let shared = Clock.continuousTime(forEventUptime: touchUptime) + offset
+        let number = nextRaceNumber
+        nextRaceNumber += 1
         var payload: [String: Any] = ["from": me, "type": "start", "id": UUID().uuidString,
-                                      "t": shared, "err": uncertainty ?? 0]
+                                      "t": shared, "err": uncertainty ?? 0, "race": number]
         addLocation(to: &payload)
         relay?.send(payload)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.relay?.send(payload) }
         lastStartSent = Date()
-        return true
+        sentRaces.insert(SentRace(number: number, startedAt: touchUptime), at: 0)
+        return number
     }
 
-    func sendCancel() {
-        relay?.send(["from": me, "type": "cancel", "id": UUID().uuidString])
+    /// A false start for one race (or the latest, when no number is given).
+    func sendCancel(race: Int? = nil) {
+        let number = race ?? sentRaces.first?.number
+        var payload: [String: Any] = ["from": me, "type": "cancel", "id": UUID().uuidString]
+        if let number { payload["race"] = number }
+        relay?.send(payload)
+        if let i = sentRaces.firstIndex(where: { $0.number == number }) { sentRaces[i].cancelled = true }
         lastStartSent = nil
+    }
+
+    // MARK: Finish side: results back to the starter
+
+    /// One finish, the moment it is tapped.
+    func sendFinish(race: Int, place: Int, time: Double) {
+        guard role == .finish else { return }
+        relay?.send(["from": me, "type": "finish", "race": race, "place": place, "time": time])
+    }
+
+    /// All of a race's finishes, when it is over (and after any edits).
+    func sendResults(race: Int, times: [Double]) {
+        guard role == .finish else { return }
+        relay?.send(["from": me, "type": "results", "race": race, "times": times])
     }
 
     // MARK: GPS (Labs)
@@ -250,11 +287,25 @@ final class StartLink: ObservableObject {
             // Ignore stale starts (a message held up for minutes belongs to another race).
             guard Clock.continuous() - start < 600 else { return }
             lastStartReceived = Date()
-            onRemoteStart?(start)
+            onRemoteStart?(start, payload["race"] as? Int)
         case "cancel":
             guard role == .finish, let id = payload["id"] as? String, !handledStarts.contains(id) else { return }
             handledStarts.insert(id)
-            onRemoteCancel?()
+            onRemoteCancel?(payload["race"] as? Int)
+        case "finish":
+            peerSeen = Date()
+            guard role == .starter, let race = payload["race"] as? Int, let place = payload["place"] as? Int,
+                  let time = payload["time"] as? Double,
+                  let i = sentRaces.firstIndex(where: { $0.number == race }) else { return }
+            var finishes = sentRaces[i].finishes
+            if place - 1 < finishes.count { finishes[place - 1] = time } else { finishes.append(time) }
+            sentRaces[i].finishes = finishes.sorted()
+        case "results":
+            peerSeen = Date()
+            guard role == .starter, let race = payload["race"] as? Int, let times = payload["times"] as? [Double],
+                  let i = sentRaces.firstIndex(where: { $0.number == race }) else { return }
+            sentRaces[i].finishes = times
+            sentRaces[i].done = true
         default:
             break
         }
@@ -365,15 +416,16 @@ struct LinkStatus: View {
     }
 }
 
-/// The whole screen of the phone at the start line: one big START.
+/// The whole screen of the phone at the start line: one big START that is always ready for the next
+/// race, and the races sent so far with their finishes coming back live from the finish phone.
 struct StarterView: View {
     @ObservedObject var link: StartLink
     @StateObject private var location = LocationTracker()
-    @State private var sentAt: TimeInterval?
     @State private var sendFailed = false
+    @State private var lastTap: TimeInterval = 0
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("STARTER · \(link.code)")
@@ -386,59 +438,40 @@ struct StarterView: View {
             }
             .padding(.horizontal)
 
-            if let sentAt {
-                TimelineView(.animation) { _ in
-                    Text(formatTime(Clock.uptime() - sentAt))
-                        .font(.system(size: 56, weight: .semibold, design: .monospaced))
-                }
-                Text("Start sent. The finish phone is timing.")
-                    .foregroundColor(.secondary)
-                HStack(spacing: 12) {
-                    Button {
-                        link.sendCancel()
-                        self.sentAt = nil
-                    } label: {
-                        Text("False start: cancel")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Color.red)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    Button {
-                        self.sentAt = nil
-                    } label: {
-                        Text("Ready next race")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Color.blue)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                }
+            Text(link.isSynced ? "Tap START the instant a race goes. It's ready again for the next race straight away."
+                               : "Setting the clock… wait for green.")
+                .font(.footnote)
+                .foregroundColor(.secondary)
                 .padding(.horizontal)
-                Spacer()
-            } else {
-                Text(link.isSynced ? "Tap the instant the race starts." : "Setting the clock… wait for green.")
-                    .foregroundColor(.secondary)
-                if sendFailed {
-                    Text("Not sent: the clock isn't set yet.").foregroundColor(.red)
+            if sendFailed {
+                Text("Not sent: the clock isn't set yet.").foregroundColor(.red)
+            }
+            TapPad(color: link.isSynced ? .systemGreen : .systemGray) { timestamp in
+                // Two taps in a row would start two races; ignore a second tap within 3 s.
+                guard timestamp - lastTap > 3 else { return }
+                lastTap = timestamp
+                sendFailed = link.sendStart(touchUptime: timestamp) == nil
+            }
+            .overlay(
+                VStack(spacing: 4) {
+                    Text("START")
+                        .font(.system(size: 64, weight: .black))
+                    Text("race \((link.sentRaces.first?.number ?? 0) + 1)")
+                        .font(.title2.weight(.bold))
                 }
-                TapPad(color: link.isSynced ? .systemGreen : .systemGray) { timestamp in
-                    if link.sendStart(touchUptime: timestamp) {
-                        sentAt = timestamp
-                        sendFailed = false
-                    } else {
-                        sendFailed = true
+                .foregroundColor(.black.opacity(0.7))
+                .allowsHitTesting(false)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .frame(height: 240)
+            .padding(.horizontal)
+
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(link.sentRaces) { race in
+                        SentRaceCard(race: race) { link.sendCancel(race: race.number) }
                     }
                 }
-                .overlay(
-                    Text("START")
-                        .font(.system(size: 72, weight: .black))
-                        .foregroundColor(.black.opacity(0.7))
-                        .allowsHitTesting(false)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(.horizontal)
             }
         }
@@ -452,5 +485,46 @@ struct StarterView: View {
         .onChange(of: link.peerWantsGPS) { wants in
             if wants { location.start() } else { location.stop() }
         }
+    }
+}
+
+/// One race the starter has sent: its clock, and the finishes as they come in.
+struct SentRaceCard: View {
+    let race: StartLink.SentRace
+    let falseStart: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Race \(race.number)").font(.headline)
+                Spacer()
+                if race.cancelled {
+                    Text("false start, cancelled").font(.subheadline).foregroundColor(.red)
+                } else if race.done {
+                    Text("finished").font(.subheadline).foregroundColor(.green)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                        Text(formatTime(Clock.uptime() - race.startedAt))
+                            .font(.headline.monospacedDigit())
+                    }
+                }
+            }
+            if race.finishes.isEmpty {
+                Text(race.cancelled ? "" : "No finishes yet").font(.subheadline).foregroundColor(.secondary)
+            } else {
+                Text(race.finishes.enumerated().map { "\($0.offset + 1). \(formatTime($0.element))" }
+                        .joined(separator: "   "))
+                    .font(.subheadline.monospacedDigit())
+            }
+            if !race.cancelled, !race.done, race.finishes.isEmpty, Clock.uptime() - race.startedAt < 120 {
+                Button(role: .destructive, action: falseStart) {
+                    Text("False start: cancel race \(race.number)")
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(12)
+        .background(Color.gray.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }

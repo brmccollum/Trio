@@ -11,7 +11,18 @@ private struct ReviewTarget: Identifiable {
 }
 
 struct ContentView: View {
-    @StateObject private var timer = RaceTimer()
+    @StateObject private var timer: RaceTimer
+    @StateObject private var board: HeatBoard
+    @AppStorage("labsMultiRace") private var labsMultiRace = false
+
+    init() {
+        let timer = RaceTimer()
+        _timer = StateObject(wrappedValue: timer)
+        _board = StateObject(wrappedValue: HeatBoard(timer: timer))
+    }
+
+    /// Labs multi-race board in place of the one-race screen.
+    private var multiRace: Bool { labsOn && labsMultiRace }
     @StateObject private var camera = VideoRecorder()
     @AppStorage("timerMode") private var mode: TimerMode = .stopwatch
     @State private var showHistory = false
@@ -32,7 +43,10 @@ struct ContentView: View {
 
     var body: some View {
         GeometryReader { geo in
-            if mode == .video {
+            if multiRace {
+                MultiRaceBoard(board: board, timer: timer, camera: camera, link: link, mode: $mode,
+                               finishLine: $finishLine, showHistory: $showHistory, showLink: $showLink)
+            } else if mode == .video {
                 VStack(spacing: 0) {
                     header
                     // The camera fills everything below the header; the pad is glass laid over it.
@@ -75,9 +89,19 @@ struct ContentView: View {
         }
         .onAppear {
             if mode == .video { camera.startPreview() }
-            link.onRemoteStart = { start in remoteStart(at: start) }
+            link.onRemoteStart = { start, number in
+                if multiRace {
+                    board.start(at: start, number: number, fromStarter: true)
+                } else {
+                    remoteStart(at: start)
+                }
+            }
+            board.onFinish = { heat, place, time in link.sendFinish(race: heat.number, place: place, time: time) }
+            board.onDone = { heat in link.sendResults(race: heat.number, times: heat.race.splits) }
             link.myLocation = { [weak location] in location?.last }
-            link.onRemoteCancel = { falseStart() }
+            link.onRemoteCancel = { number in
+                if multiRace { board.cancel(number: number) } else { falseStart() }
+            }
             listener.onGo = { onset, estimated in heardGo(at: onset, estimated: estimated) }
             updateListening()
             updateTagging()
@@ -257,7 +281,7 @@ struct ContentView: View {
 
     /// Listens before the race, and for a few seconds after a hand START so the "go" can correct it.
     private func updateListening() {
-        let wanted = listenForGo && mode == .video && (timer.phase == .idle || (timer.phase == .running
+        let wanted = listenForGo && mode == .video && !multiRace && (timer.phase == .idle || (timer.phase == .running
             && (timer.current?.splits.isEmpty ?? false) && Clock.continuous() - timer.startTime < 4))
         if wanted {
             listener.start()

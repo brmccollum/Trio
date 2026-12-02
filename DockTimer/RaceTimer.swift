@@ -217,9 +217,17 @@ final class RaceTimer: ObservableObject {
         save()
     }
 
+    /// Files a finished race (from the Labs multi-race board) into History.
+    func archive(_ race: Race) {
+        history.insert(race, at: 0)
+        save()
+    }
+
     func deleteRaces(ids: [UUID]) {
+        // Several races can share one video (multi-race filming); keep it while any still uses it.
+        let remaining = history.filter { !ids.contains($0.id) } + (current.map { [$0] } ?? [])
         for race in history where ids.contains(race.id) {
-            if let video = race.video { Store.deleteVideo(video) }
+            if let video = race.video, !remaining.contains(where: { $0.video == video }) { Store.deleteVideo(video) }
             if let sound = race.goSound { try? FileManager.default.removeItem(at: Store.soundURL(sound)) }
         }
         history.removeAll { ids.contains($0.id) }
