@@ -1,1 +1,1 @@
-16 course from two phones
+17 fix release build

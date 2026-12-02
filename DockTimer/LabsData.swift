@@ -254,7 +254,9 @@ extension Race {
     var course: (metres: Double, error: Double)? {
         guard let a = startLineLatitude, let b = startLineLongitude, let c = latitude, let d = longitude else { return nil }
         let start = CLLocation(latitude: a, longitude: b), finish = CLLocation(latitude: c, longitude: d)
-        let error = ((startLineAccuracy ?? 10) * (startLineAccuracy ?? 10) + (locationAccuracy ?? 10) * (locationAccuracy ?? 10)).squareRoot()
+        let startError: Double = startLineAccuracy ?? 10
+        let finishError: Double = locationAccuracy ?? 10
+        let error = (startError * startError + finishError * finishError).squareRoot()
         return (finish.distance(from: start), error)
     }
 }
