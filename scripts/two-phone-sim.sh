@@ -1,10 +1,11 @@
 #!/bin/bash
-# Opens two simulated iPhones on this Mac, both running Dock Timer, to try the starter-phone link
-# with the mouse: "Finish phone" (Labs GPS tagging on) and "Start phone" placed about 500 m away.
+# Opens a simulated "Start phone" on this Mac running Dock Timer, to be the starter for your real
+# iPhone (the finish phone). With --both it also opens a simulated "Finish phone" about 500 m away.
 #
-#   bash scripts/two-phone-sim.sh
+#   bash scripts/two-phone-sim.sh          # start phone only; your iPhone is the finish phone
+#   bash scripts/two-phone-sim.sh --both   # two simulated phones
 #
-# Then: Finish phone > link icon > Show a link code. Start phone > link icon > type the code >
+# Then: finish phone > link icon > Show a link code. Start phone > link icon > type the code >
 # Be the starter. When both show a green dot, click START on the Start phone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,31 +40,43 @@ xcodebuild -project DockTimer.xcodeproj -scheme DockTimer -destination 'generic/
   -derivedDataPath "$DERIVED" build -quiet
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/DockTimer.app"
 
-FINISH=$(make_device "Finish phone")
+BOTH=false
+[ "${1:-}" = "--both" ] && BOTH=true
 START=$(make_device "Start phone")
+PHONES="$START"
+if $BOTH; then
+  FINISH=$(make_device "Finish phone")
+  PHONES="$FINISH $START"
+else
+  # One simulator is enough when your own iPhone is the finish phone.
+  OLD=$(device_id "Finish phone"); [ -n "$OLD" ] && xcrun simctl shutdown "$OLD" 2>/dev/null || true
+fi
 open -a Simulator
-for id in "$FINISH" "$START"; do
+for id in $PHONES; do
   xcrun simctl boot "$id" 2>/dev/null || true
   xcrun simctl bootstatus "$id" -b >/dev/null
   xcrun simctl install "$id" "$APP"
   xcrun simctl privacy "$id" grant location "$BUNDLE"
 done
-# A dock and a start line about 500 m apart.
-xcrun simctl location "$FINISH" set 49.28270,-123.12070
+# A start line about 500 m from a dock.
 xcrun simctl location "$START" set 49.28720,-123.12070
-xcrun simctl spawn "$FINISH" defaults write "$BUNDLE" labsOn -bool true
-xcrun simctl spawn "$FINISH" defaults write "$BUNDLE" labsTagging -bool true
-for id in "$FINISH" "$START"; do
+if $BOTH; then
+  xcrun simctl location "$FINISH" set 49.28270,-123.12070
+  xcrun simctl spawn "$FINISH" defaults write "$BUNDLE" labsOn -bool true
+  xcrun simctl spawn "$FINISH" defaults write "$BUNDLE" labsTagging -bool true
+fi
+for id in $PHONES; do
   xcrun simctl terminate "$id" "$BUNDLE" 2>/dev/null || true
   xcrun simctl launch "$id" "$BUNDLE" >/dev/null
 done
 cat <<'TXT'
 
-Two simulated iPhones are open in the Simulator app (use Window menu to bring each forward).
-  1. Finish phone: tap the link icon (top right) > Show a link code.
-  2. Start phone:  tap the link icon > type that code > Be the starter.
+The simulated Start phone is open in the Simulator app.
+  1. Finish phone (your iPhone, or the simulated one with --both): tap the link icon > Show a link code.
+  2. Start phone: click the link icon > type that code > Be the starter.
   3. Wait for the green dot on both, then click START on the Start phone.
-     The Finish phone's clock starts by itself.
-  4. Tap a finish or two on the Finish phone, hold STOP, Reset, then open History:
-     the race shows "Course ≈ 500 m" from the two phones' GPS positions.
+     The finish phone's clock starts by itself.
+  4. Tap a finish or two, hold STOP, Reset, then open History. With Labs GPS tagging on, the race
+     shows the course length from the two phones' GPS positions (the simulator is placed at a
+     made-up spot, so with a real phone that number will be nonsense).
 TXT
