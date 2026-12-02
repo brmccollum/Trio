@@ -76,6 +76,7 @@ struct ContentView: View {
         .onAppear {
             if mode == .video { camera.startPreview() }
             link.onRemoteStart = { start in remoteStart(at: start) }
+            link.myLocation = { [weak location] in location?.last }
             link.onRemoteCancel = { falseStart() }
             listener.onGo = { onset, estimated in heardGo(at: onset, estimated: estimated) }
             updateListening()
@@ -321,6 +322,11 @@ struct ContentView: View {
         let began = timer.remoteStart(at: start, heardGo: heardGo, estimated: estimated)
         guard began else { return }
         let tags = tagStart()
+        // Labs: the starter phone's position marks the start line, for the course length.
+        if tagging, !heardGo, let race = timer.current, let there = link.peerLocation {
+            timer.setStartLine(raceID: race.id, latitude: there.coordinate.latitude,
+                               longitude: there.coordinate.longitude, accuracy: there.horizontalAccuracy)
+        }
         if mode == .video, camera.status == .ready, let race = timer.current {
             camera.startRecording(raceID: race.id, metadata: tags)
         }
@@ -475,6 +481,7 @@ extension ContentView {
     fileprivate var tagging: Bool { labsOn && labsTagging }
 
     fileprivate func updateTagging() {
+        link.wantsPeerGPS = tagging
         if tagging {
             location.start()
             clockSync.start()

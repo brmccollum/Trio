@@ -124,6 +124,10 @@ enum RaceExport {
             },
         ]
         if let start = race.startUTC { out["startTime"] = iso(start) }
+        if let course = race.course {
+            out["course"] = ["metres": (course.metres * 10).rounded() / 10, "giveOrTakeMetres": (course.error * 10).rounded() / 10,
+                             "startLine": ["latitude": race.startLineLatitude!, "longitude": race.startLineLongitude!]]
+        }
         if let source = race.clockSource { out["clockSource"] = source }
         if let lat = race.latitude, let lon = race.longitude {
             var place: [String: Any] = ["latitude": lat, "longitude": lon]
@@ -242,5 +246,15 @@ struct DistanceView: View {
         .navigationTitle("Measure distance")
         .onAppear { location.start() }
         .onDisappear { location.stop() }
+    }
+}
+
+extension Race {
+    /// Labs: start phone to finish phone by GPS, with how far off it could be.
+    var course: (metres: Double, error: Double)? {
+        guard let a = startLineLatitude, let b = startLineLongitude, let c = latitude, let d = longitude else { return nil }
+        let start = CLLocation(latitude: a, longitude: b), finish = CLLocation(latitude: c, longitude: d)
+        let error = ((startLineAccuracy ?? 10) * (startLineAccuracy ?? 10) + (locationAccuracy ?? 10) * (locationAccuracy ?? 10)).squareRoot()
+        return (finish.distance(from: start), error)
     }
 }

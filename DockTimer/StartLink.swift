@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import UIKit
 
@@ -95,6 +96,14 @@ final class StartLink: ObservableObject {
     @Published private(set) var peerSeen: Date?
     @Published private(set) var lastStartSent: Date?
     @Published private(set) var lastStartReceived: Date?
+    /// Labs: where the other phone is, from its last message (when it shares GPS).
+    @Published private(set) var peerLocation: CLLocation?
+    /// Labs: set on the finish phone when GPS tagging is on, so the starter shares its position.
+    var wantsPeerGPS = false
+    /// This phone's position, if it has one to share.
+    var myLocation: (() -> CLLocation?)?
+    /// The starter phone sets this when the finish phone asks for GPS.
+    @Published private(set) var peerWantsGPS = false
 
     /// Called on the finish phone with the start moment on this phone's continuous clock.
     var onRemoteStart: ((Double) -> Void)?
@@ -175,6 +184,8 @@ final class StartLink: ObservableObject {
         guard let role else { return }
         var payload: [String: Any] = ["from": me, "type": "hello", "role": role.rawValue]
         if let uncertainty { payload["err"] = uncertainty }
+        if wantsPeerGPS { payload["wantGPS"] = true }
+        addLocation(to: &payload)
         relay?.send(payload)
     }
 
@@ -185,8 +196,9 @@ final class StartLink: ObservableObject {
     func sendStart(touchUptime: TimeInterval) -> Bool {
         guard role == .starter, let offset else { return false }
         let shared = Clock.continuousTime(forEventUptime: touchUptime) + offset
-        let payload: [String: Any] = ["from": me, "type": "start", "id": UUID().uuidString,
+        var payload: [String: Any] = ["from": me, "type": "start", "id": UUID().uuidString,
                                       "t": shared, "err": uncertainty ?? 0]
+        addLocation(to: &payload)
         relay?.send(payload)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.relay?.send(payload) }
         lastStartSent = Date()
@@ -198,6 +210,22 @@ final class StartLink: ObservableObject {
         lastStartSent = nil
     }
 
+    // MARK: GPS (Labs)
+
+    private func addLocation(to payload: inout [String: Any]) {
+        guard let here = myLocation?(), here.horizontalAccuracy >= 0 else { return }
+        payload["lat"] = here.coordinate.latitude
+        payload["lon"] = here.coordinate.longitude
+        payload["acc"] = here.horizontalAccuracy
+    }
+
+    private func readLocation(_ payload: [String: Any]) {
+        guard let lat = payload["lat"] as? Double, let lon = payload["lon"] as? Double else { return }
+        peerLocation = CLLocation(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), altitude: 0,
+                                  horizontalAccuracy: payload["acc"] as? Double ?? 10, verticalAccuracy: -1,
+                                  timestamp: Date())
+    }
+
     // MARK: Messages
 
     private func handle(_ payload: [String: Any]) {
@@ -207,6 +235,8 @@ final class StartLink: ObservableObject {
             let wasLinked = peerLinked
             peerSeen = Date()
             peerUncertainty = payload["err"] as? Double
+            peerWantsGPS = payload["wantGPS"] as? Bool ?? false
+            readLocation(payload)
             // Answer a new arrival straight away so both sides show "linked".
             if !wasLinked { sayHello() }
         case "start":
@@ -215,6 +245,7 @@ final class StartLink: ObservableObject {
                   let shared = payload["t"] as? Double, let offset else { return }
             handledStarts.insert(id)
             peerUncertainty = payload["err"] as? Double ?? peerUncertainty
+            readLocation(payload)
             let start = shared - offset
             // Ignore stale starts (a message held up for minutes belongs to another race).
             guard Clock.continuous() - start < 600 else { return }
@@ -337,6 +368,7 @@ struct LinkStatus: View {
 /// The whole screen of the phone at the start line: one big START.
 struct StarterView: View {
     @ObservedObject var link: StartLink
+    @StateObject private var location = LocationTracker()
     @State private var sentAt: TimeInterval?
     @State private var sendFailed = false
 
@@ -411,6 +443,14 @@ struct StarterView: View {
             }
         }
         .padding(.vertical)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            link.myLocation = { [weak location] in location?.last }
+            if link.peerWantsGPS { location.start() }
+        }
+        // The finish phone has Labs GPS tagging on: share this phone's position so the course can be measured.
+        .onChange(of: link.peerWantsGPS) { wants in
+            if wants { location.start() } else { location.stop() }
+        }
     }
 }

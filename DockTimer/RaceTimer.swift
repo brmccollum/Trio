@@ -41,6 +41,10 @@ struct Race: Identifiable, Codable, Equatable {
     var longitude: Double?
     var locationAccuracy: Double?
     var altitude: Double?
+    /// Labs: where the starter phone was (start line), when it shared GPS.
+    var startLineLatitude: Double?
+    var startLineLongitude: Double?
+    var startLineAccuracy: Double?
 }
 
 enum Clock {
@@ -299,6 +303,14 @@ final class RaceTimer: ObservableObject {
             race.longitude = longitude
             race.locationAccuracy = accuracy
             race.altitude = altitude
+        }
+    }
+
+    func setStartLine(raceID: UUID, latitude: Double, longitude: Double, accuracy: Double) {
+        update(raceID) { race in
+            race.startLineLatitude = latitude
+            race.startLineLongitude = longitude
+            race.startLineAccuracy = accuracy
         }
     }
 

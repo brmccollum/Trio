@@ -106,6 +106,12 @@ struct RaceDetailView: View {
                 Label(race.goSound != nil ? "Hear & adjust start…" : "Adjust start…", systemImage: "clock.arrow.circlepath")
                     .font(.footnote.weight(.semibold))
             }
+            if let course = race.course {
+                Label(String(format: "Course ≈ %.0f m (give or take %.0f m), start phone to finish phone by GPS",
+                             course.metres, course.error), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(.blue)
+            }
             if race.linkedStart == true || (race.goSound == nil && (race.startAdjust ?? 0) != 0) {
                 HStack(spacing: 10) {
                     if race.linkedStart == true {
