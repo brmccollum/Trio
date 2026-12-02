@@ -67,6 +67,10 @@ Try-out features, kept apart from the main app: **History > Labs**. Turn on **La
 
 Turn on **Multi-race link** in Labs and the main screen becomes a board for up to 4 races at once, in a grid: one tap pad per race, each with its own clock, its last finish, an undo, and Hold to stop. The linked starter phone numbers its races and can start the next one while others are still on the course; each new race appears as a new pad. Every finish goes back to the starter phone live, and the starter's screen shows each race's clock and finishes, with a false-start cancel per race. With no race running, the board's START pad starts one by hand. In Video mode one recording covers every race on the water, and each race is placed on it by its own start. Turn the switch off for the normal screen.
 
+### Start-line video (starter phone)
+
+With **Film each start** on (under the starter's START), the starter phone's camera runs behind a see-through START button, always holding the last couple of seconds. Each START keeps 2 s before to 5 s after as a clip; the race's card then has **Start video**: jump to the START frame, step frame by frame, play at ¼ speed, or share. Clips stay on the starter phone (Documents/StartClips).
+
 ### Trying the two-phone link on a Mac
 
 `bash scripts/two-phone-sim.sh` builds Dock Timer and opens two simulated iPhones in the Simulator app: **Finish phone** (Labs GPS tagging on) and **Start phone**, set about 500 m apart. Link them with the code and click START on the Start phone; the printed steps walk through it.

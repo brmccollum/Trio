@@ -1,3 +1,4 @@
+import AVKit
 import CoreLocation
 import SwiftUI
 import UIKit
@@ -421,8 +422,14 @@ struct LinkStatus: View {
 struct StarterView: View {
     @ObservedObject var link: StartLink
     @StateObject private var location = LocationTracker()
+    @StateObject private var camera = StartCam()
+    @AppStorage("starterFilm") private var film = true
     @State private var sendFailed = false
     @State private var lastTap: TimeInterval = 0
+    /// Start-line clips by race number.
+    @State private var clips: [Int: StartCam.Clip] = [:]
+    @State private var savingClips = Set<Int>()
+    @State private var watching: StartCam.Clip?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -446,30 +453,55 @@ struct StarterView: View {
             if sendFailed {
                 Text("Not sent: the clock isn't set yet.").foregroundColor(.red)
             }
-            TapPad(color: link.isSynced ? .systemGreen : .systemGray) { timestamp in
-                // Two taps in a row would start two races; ignore a second tap within 3 s.
-                guard timestamp - lastTap > 3 else { return }
-                lastTap = timestamp
-                sendFailed = link.sendStart(touchUptime: timestamp) == nil
-            }
-            .overlay(
-                VStack(spacing: 4) {
-                    Text("START")
-                        .font(.system(size: 64, weight: .black))
-                    Text("race \((link.sentRaces.first?.number ?? 0) + 1)")
-                        .font(.title2.weight(.bold))
+            ZStack {
+                if film {
+                    Color.black
+                    if camera.status == .ready { CameraPreview(session: camera.session) }
                 }
-                .foregroundColor(.black.opacity(0.7))
-                .allowsHitTesting(false)
-            )
+                TapPad(color: film ? .clear : (link.isSynced ? .systemGreen : .systemGray)) { timestamp in
+                    // Two taps in a row would start two races; ignore a second tap within 3 s.
+                    guard timestamp - lastTap > 3 else { return }
+                    lastTap = timestamp
+                    guard let race = link.sendStart(touchUptime: timestamp) else {
+                        sendFailed = true
+                        return
+                    }
+                    sendFailed = false
+                    if film, camera.status == .ready {
+                        savingClips.insert(race)
+                        camera.markStart(race: race, touchUptime: timestamp) { clip in
+                            savingClips.remove(race)
+                            if let clip { clips[race] = clip }
+                        }
+                    }
+                }
+                .modifier(StarterPadStyle(film: film, synced: link.isSynced))
+                .overlay(
+                    VStack(spacing: 4) {
+                        Text("START")
+                            .font(.system(size: 64, weight: .black))
+                        Text("race \((link.sentRaces.first?.number ?? 0) + 1)")
+                            .font(.title2.weight(.bold))
+                    }
+                    .foregroundColor(film ? .white : .black.opacity(0.7))
+                    .shadow(color: film ? .black.opacity(0.6) : .clear, radius: 4)
+                    .allowsHitTesting(false)
+                )
+            }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .frame(height: 240)
+            .frame(height: film ? 320 : 240)
             .padding(.horizontal)
+            Toggle("Film each start (2 s before to 5 s after)", isOn: $film)
+                .font(.footnote)
+                .padding(.horizontal)
 
             ScrollView {
                 VStack(spacing: 10) {
                     ForEach(link.sentRaces) { race in
-                        SentRaceCard(race: race) { link.sendCancel(race: race.number) }
+                        SentRaceCard(race: race, clipSaving: savingClips.contains(race.number),
+                                     hasClip: clips[race.number] != nil,
+                                     watch: { watching = clips[race.number] },
+                                     falseStart: { link.sendCancel(race: race.number) })
                     }
                 }
                 .padding(.horizontal)
@@ -480,6 +512,12 @@ struct StarterView: View {
             UIApplication.shared.isIdleTimerDisabled = true
             link.myLocation = { [weak location] in location?.last }
             if link.peerWantsGPS { location.start() }
+            if film { camera.start() }
+        }
+        .onDisappear { camera.stop() }
+        .onChange(of: film) { on in if on { camera.start() } else { camera.stop() } }
+        .sheet(isPresented: Binding(get: { watching != nil }, set: { if !$0 { watching = nil } })) {
+            if let watching { StartClipView(clip: watching) }
         }
         // The finish phone has Labs GPS tagging on: share this phone's position so the course can be measured.
         .onChange(of: link.peerWantsGPS) { wants in
@@ -491,6 +529,9 @@ struct StarterView: View {
 /// One race the starter has sent: its clock, and the finishes as they come in.
 struct SentRaceCard: View {
     let race: StartLink.SentRace
+    var clipSaving = false
+    var hasClip = false
+    var watch: () -> Void = {}
     let falseStart: () -> Void
 
     var body: some View {
@@ -516,6 +557,14 @@ struct SentRaceCard: View {
                         .joined(separator: "   "))
                     .font(.subheadline.monospacedDigit())
             }
+            if clipSaving {
+                Label("Saving start video…", systemImage: "video").font(.footnote).foregroundColor(.secondary)
+            } else if hasClip {
+                Button(action: watch) {
+                    Label("Start video", systemImage: "play.rectangle.fill")
+                }
+                .buttonStyle(.borderedProminent)
+            }
             if !race.cancelled, !race.done, race.finishes.isEmpty, Clock.uptime() - race.startedAt < 120 {
                 Button(role: .destructive, action: falseStart) {
                     Text("False start: cancel race \(race.number)")
@@ -526,5 +575,78 @@ struct SentRaceCard: View {
         .padding(12)
         .background(Color.gray.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// The starter's pad: solid green, or see-through glass over the start-line camera.
+private struct StarterPadStyle: ViewModifier {
+    let film: Bool
+    let synced: Bool
+
+    func body(content: Content) -> some View {
+        if film {
+            content.liquidBackground(tint: synced ? .green : .gray, cornerRadius: 24)
+        } else {
+            content
+        }
+    }
+}
+
+/// One start-line clip: play it, jump to the START, step frame by frame, share it.
+struct StartClipView: View {
+    let clip: StartCam.Clip
+    @Environment(\.dismiss) private var dismiss
+    @State private var player = AVPlayer()
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                VideoPlayer(player: player)
+                    .frame(maxHeight: .infinity)
+                Text(String(format: "START was tapped %.2f s into this clip.", clip.startAt))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                HStack(spacing: 8) {
+                    Button("−1 frame") { step(-1) }
+                    Button("Show START") { seek(clip.startAt) }
+                        .buttonStyle(.borderedProminent)
+                    Button("+1 frame") { step(1) }
+                }
+                .buttonStyle(.bordered)
+                HStack(spacing: 8) {
+                    Button("Play ¼ speed") {
+                        seek(max(0, clip.startAt - 1))
+                        player.rate = 0.25
+                    }
+                    Button("Play") {
+                        seek(0)
+                        player.play()
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding()
+            .navigationTitle("Race \(clip.race) start")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { ShareLink(item: clip.url) }
+            }
+        }
+        .onAppear {
+            player.replaceCurrentItem(with: AVPlayerItem(url: clip.url))
+            seek(clip.startAt)
+        }
+        .onDisappear { player.pause() }
+    }
+
+    private func seek(_ seconds: Double) {
+        player.pause()
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    private func step(_ frames: Int) {
+        player.pause()
+        player.currentItem?.step(byCount: frames)
     }
 }
