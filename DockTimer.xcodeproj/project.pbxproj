@@ -15,6 +15,7 @@
 		D0C000000000000000000017 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000007 /* VideoRecorder.swift */; };
 		D0C00000000000000000001B /* TimeSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000B /* TimeSync.swift */; };
 		D0C00000000000000000001F /* LineScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000F /* LineScan.swift */; };
+		D0C000000000000000000024 /* LabsData.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000023 /* LabsData.swift */; };
 		D0C000000000000000000021 /* Labs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000010 /* Labs.swift */; };
 		D0C00000000000000000001E /* OnsetFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000E /* OnsetFinder.swift */; };
 		D0C00000000000000000001D /* GoListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000D /* GoListener.swift */; };
@@ -34,6 +35,7 @@
 		D0C000000000000000000007 /* VideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorder.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000B /* TimeSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeSync.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000F /* LineScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineScan.swift; sourceTree = "<group>"; };
+		D0C000000000000000000023 /* LabsData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabsData.swift; sourceTree = "<group>"; };
 		D0C000000000000000000010 /* Labs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Labs.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000E /* OnsetFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnsetFinder.swift; sourceTree = "<group>"; };
 		D0C00000000000000000000D /* GoListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoListener.swift; sourceTree = "<group>"; };
@@ -82,6 +84,7 @@
 				D0C00000000000000000000E /* OnsetFinder.swift */,
 				D0C00000000000000000000F /* LineScan.swift */,
 				D0C000000000000000000010 /* Labs.swift */,
+				D0C000000000000000000023 /* LabsData.swift */,
 				D0C000000000000000000006 /* Assets.xcassets */,
 			);
 			path = DockTimer;
@@ -179,6 +182,7 @@
 				D0C00000000000000000001E /* OnsetFinder.swift in Sources */,
 				D0C00000000000000000001F /* LineScan.swift in Sources */,
 				D0C000000000000000000021 /* Labs.swift in Sources */,
+				D0C000000000000000000024 /* LabsData.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -226,6 +230,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films the finish line so you can check each finish frame by frame.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save slow-motion clips of finishes to your Photos.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Labs GPS tagging records where each race was timed, and Measure distance uses GPS.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen for Go hears the starter say go on your radio and starts the clock at that instant.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Listen for Go recognises the word go on your radio. Recognition stays on the phone where supported.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -256,6 +261,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films the finish line so you can check each finish frame by frame.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save slow-motion clips of finishes to your Photos.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Labs GPS tagging records where each race was timed, and Measure distance uses GPS.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen for Go hears the starter say go on your radio and starts the clock at that instant.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Listen for Go recognises the word go on your radio. Recognition stays on the phone where supported.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

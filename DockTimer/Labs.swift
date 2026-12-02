@@ -4,10 +4,43 @@ import SwiftUI
 /// Try-out features, kept apart from the main app. Nothing here changes a race unless a button says so.
 struct LabsView: View {
     @ObservedObject var timer: RaceTimer
+    @AppStorage("labsOn") private var labsOn = false
+    @AppStorage("labsTagging") private var labsTagging = false
 
     var body: some View {
         List {
             Section {
+                Toggle("Labs features on", isOn: $labsOn)
+            } footer: {
+                Text("Beta features to try. They may change or go away, and they don't change your races unless you press a button that says so.")
+            }
+            if labsOn {
+                labs
+            }
+        }
+        .navigationTitle("Labs (beta)")
+    }
+
+    @ViewBuilder
+    private var labs: some View {
+        Section {
+            Toggle("Tag videos with GPS and exact time", isOn: $labsTagging)
+            NavigationLink {
+                UploadPackageList(timer: timer)
+            } label: {
+                Label("Share for upload", systemImage: "square.and.arrow.up.on.square")
+            }
+            NavigationLink {
+                DistanceView()
+            } label: {
+                Label("Measure distance", systemImage: "ruler")
+            }
+        } header: {
+            Text("GPS and time")
+        } footer: {
+            Text("With tagging on, each race keeps where it was timed and its start as an exact clock time (from internet time), and race videos and saved clips carry the same tags. Asks for location the first time.")
+        }
+        Section {
                 NavigationLink {
                     PhotoFinishList(timer: timer)
                 } label: {
@@ -28,11 +61,9 @@ struct LabsView: View {
                 } label: {
                     Label("Timing stats", systemImage: "chart.bar")
                 }
-            } footer: {
-                Text("Beta features to try. They may change or go away, and they don't change your races unless you press a button that says so.")
-            }
+        } header: {
+            Text("Finishes")
         }
-        .navigationTitle("Labs (beta)")
     }
 }
 

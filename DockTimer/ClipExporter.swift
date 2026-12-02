@@ -25,7 +25,7 @@ enum ClipExporter {
     ///   - slowdown: 4 turns 240 fps footage into smooth 60 fps quarter-speed playback.
     static func export(source: URL, center: Double, before: Double = 2, after: Double = 2,
                        slowdown: Double = 4, raceTimeAtZero: Double,
-                       line: (CGPoint, CGPoint)?, to output: URL) async throws {
+                       line: (CGPoint, CGPoint)?, metadata: [AVMetadataItem] = [], to output: URL) async throws {
         let asset = AVURLAsset(url: source)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw Failure("The race video has no picture.")
@@ -81,6 +81,7 @@ enum ClipExporter {
         session.videoComposition = video
         session.outputURL = output
         session.outputFileType = .mov
+        session.metadata = metadata
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             session.exportAsynchronously { done.resume() }
         }

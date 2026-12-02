@@ -33,6 +33,14 @@ struct Race: Identifiable, Codable, Equatable {
     var tappedSplits: [Double]?
     /// Labs: paddler names by place.
     var names: [String]?
+    /// Labs tagging: the start as a Unix time (moves with start corrections), and which clock set it.
+    var startUTC: Double?
+    var clockSource: String?
+    /// Labs tagging: where the race was timed.
+    var latitude: Double?
+    var longitude: Double?
+    var locationAccuracy: Double?
+    var altitude: Double?
 }
 
 enum Clock {
@@ -130,6 +138,7 @@ final class RaceTimer: ObservableObject {
             startTime = start
             race.splits = race.splits.map { $0 + shift }
             race.goSoundStart = race.goSoundStart.map { $0 + shift }
+            race.startUTC = race.startUTC.map { $0 - shift }
             if heardGo {
                 race.heardGo = true
                 race.goEstimated = estimated ? true : nil
@@ -164,6 +173,7 @@ final class RaceTimer: ObservableObject {
             race.videoStart = race.videoStart.map { $0 + delta }
             race.goSoundStart = race.goSoundStart.map { $0 + delta }
             race.tappedSplits = race.tappedSplits.map { taps in taps.map { $0 + delta } }
+            race.startUTC = race.startUTC.map { $0 - delta }
             race.startAdjust = (race.startAdjust ?? 0) + delta
         }
     }
@@ -277,6 +287,19 @@ final class RaceTimer: ObservableObject {
             $0.goTapClipTime = $0.goCorrection.map { offset + $0 }
         }
         if !found { try? FileManager.default.removeItem(at: Store.soundURL(file)) }
+    }
+
+    /// Labs tagging: when (Unix time) and where the race started.
+    func setStartInfo(raceID: UUID, utc: Double, source: String, latitude: Double?, longitude: Double?,
+                      accuracy: Double?, altitude: Double?) {
+        update(raceID) { race in
+            race.startUTC = utc
+            race.clockSource = source
+            race.latitude = latitude
+            race.longitude = longitude
+            race.locationAccuracy = accuracy
+            race.altitude = altitude
+        }
     }
 
     func setNames(raceID: UUID, names: [String]) {

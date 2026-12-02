@@ -56,7 +56,11 @@ Tapped START late on a radio "go", or early? After STOP, tap **Adjust start** un
 
 ## Labs (beta)
 
-Try-out features, kept apart from the main app: **History > Labs** (flask icon). They don't change a race unless you press a button that says so.
+Try-out features, kept apart from the main app: **History > Labs**. Turn on **Labs features on** first. They don't change a race unless you press a button that says so.
+
+- **Tag videos with GPS and exact time:** each race keeps where it was timed and its start as an exact clock time (internet time, or the phone's clock if offline, and it says which). Race videos and saved clips carry standard location and creation-time tags plus the race details, so other platforms can read them.
+- **Share for upload:** a race's video together with a results file (start time, every finish with its clock time, names, GPS spot, finish line).
+- **Measure distance:** mark A, walk, mark B; distance by GPS with a give-or-take figure (usually a few metres in the open).
 
 - **Photo finish** (video races): the picture under the neon line, frame after frame, laid side by side, so time runs left to right and each boat is a shape whose left edge is its bow reaching the line. Your finishes are marked in orange and the boats it found in green, lane by lane, ignoring brief flickers like paddle blades. Tap the picture to pick a moment and set a finish there. Covers 3 s before your first finish to 2 s after your last.
 - **Name the finishers:** pick a race, then tap names from the roster in finishing order; each fills the next unnamed finish. Share the named results as text.

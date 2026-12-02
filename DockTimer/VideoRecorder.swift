@@ -161,7 +161,8 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     // MARK: Recording
 
     /// Starts writing frames for this race.
-    func startRecording(raceID: UUID) {
+    /// `metadata` (Labs GPS and time tags) is written into the movie.
+    func startRecording(raceID: UUID, metadata: [AVMetadataItem] = []) {
         isRecording = true
         queue.async {
             guard self.configured, self.active == nil else {
@@ -173,6 +174,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
             try? FileManager.default.removeItem(at: url)
             do {
                 let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+                writer.metadata = metadata
                 // The default 1/600 s timescale is coarser than a 240 fps frame; keep every frame's true time.
                 writer.movieTimeScale = 240_000
                 var settings = self.output.recommendedVideoSettings(forVideoCodecType: .hevc, assetWriterOutputFileType: .mov)

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 enum TimerMode: String, CaseIterable {
@@ -18,6 +19,10 @@ struct ContentView: View {
     @AppStorage("finishLine") private var finishLine = FinishLine()
     @StateObject private var link = StartLink()
     @StateObject private var listener = GoListener()
+    @StateObject private var location = LocationTracker()
+    @StateObject private var clockSync = ClockSync()
+    @AppStorage("labsOn") private var labsOn = false
+    @AppStorage("labsTagging") private var labsTagging = false
     @AppStorage("listenForGo") private var listenForGo = false
     /// A short note when a "go" was heard but changed nothing.
     @State private var goNotice: String?
@@ -74,8 +79,11 @@ struct ContentView: View {
             link.onRemoteCancel = { falseStart() }
             listener.onGo = { onset, estimated in heardGo(at: onset, estimated: estimated) }
             updateListening()
+            updateTagging()
         }
         .onChange(of: listenForGo) { _ in updateListening() }
+        .onChange(of: labsOn) { _ in updateTagging() }
+        .onChange(of: labsTagging) { _ in updateTagging() }
         .onChange(of: timer.phase) { _ in updateListening() }
         .onChange(of: mode) { newMode in
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
@@ -311,8 +319,10 @@ struct ContentView: View {
 
     private func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false) {
         let began = timer.remoteStart(at: start, heardGo: heardGo, estimated: estimated)
-        if began, mode == .video, camera.status == .ready, let race = timer.current {
-            camera.startRecording(raceID: race.id)
+        guard began else { return }
+        let tags = tagStart()
+        if mode == .video, camera.status == .ready, let race = timer.current {
+            camera.startRecording(raceID: race.id, metadata: tags)
         }
     }
 
@@ -453,9 +463,39 @@ extension ContentView {
     fileprivate func handleTap(_ timestamp: TimeInterval) {
         let starting = timer.phase == .idle
         timer.tap(eventUptime: timestamp)
-        if starting, mode == .video, camera.status == .ready, let race = timer.current {
-            camera.startRecording(raceID: race.id)
+        guard starting else { return }
+        let tags = tagStart()
+        if mode == .video, camera.status == .ready, let race = timer.current {
+            camera.startRecording(raceID: race.id, metadata: tags)
         }
+    }
+
+    // MARK: Labs: GPS and exact-time tags
+
+    fileprivate var tagging: Bool { labsOn && labsTagging }
+
+    fileprivate func updateTagging() {
+        if tagging {
+            location.start()
+            clockSync.start()
+        } else {
+            location.stop()
+            clockSync.stop()
+        }
+    }
+
+    /// Notes when and where the race started, and returns the tags for its video.
+    fileprivate func tagStart() -> [AVMetadataItem] {
+        guard tagging, let race = timer.current else { return [] }
+        let utc = timer.startTime + clockSync.offset
+        let here = location.last
+        timer.setStartInfo(raceID: race.id, utc: utc, source: clockSync.source,
+                           latitude: here?.coordinate.latitude, longitude: here?.coordinate.longitude,
+                           accuracy: here?.horizontalAccuracy, altitude: here?.altitude)
+        return RaceExport.videoMetadata(location: here, created: Clock.continuous() + clockSync.offset, details: [
+            "app": "Dock Timer", "raceID": race.id.uuidString,
+            "startTime": RaceExport.iso(utc), "clockSource": clockSync.source,
+        ])
     }
 
     /// Video mode's pad: the same raw-touch surface, but see-through glass over the camera.

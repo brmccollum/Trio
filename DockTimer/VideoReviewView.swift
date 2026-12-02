@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import SwiftUI
 
 /// Steps through a race video one real frame at a time, using each frame's own capture time.
@@ -197,6 +198,8 @@ struct VideoReviewView: View {
     @State private var adjustingStart = false
     @AppStorage("clipSeconds") private var clipSeconds = 2.0
     @AppStorage("clipSlowdown") private var clipSlowdown = 4.0
+    @AppStorage("labsOn") private var labsOn = false
+    @AppStorage("labsTagging") private var labsTagging = false
 
     private struct SharedClip: Identifiable {
         let id = UUID()
@@ -341,6 +344,8 @@ struct VideoReviewView: View {
                                               before: seconds, after: seconds, slowdown: slowdown,
                                               raceTimeAtZero: zero,
                                               line: (CGPoint(x: line.x1, y: line.y1), CGPoint(x: line.x2, y: line.y2)),
+                                              metadata: clipTags(race, clipStart: zero + max(0, center - seconds),
+                                                                 slowdown: slowdown),
                                               to: output)
                 try await use(output)
             } catch {
@@ -349,6 +354,19 @@ struct VideoReviewView: View {
                 if clip != .saving { clip = .idle }
             }
         }
+    }
+
+    /// Labs: GPS and exact-time tags for a clip, when the race was tagged.
+    private func clipTags(_ race: Race, clipStart: Double, slowdown: Double) -> [AVMetadataItem] {
+        guard labsOn, labsTagging, let start = race.startUTC else { return [] }
+        let place = race.latitude.flatMap { lat in race.longitude.map { lon in
+            CLLocation(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), altitude: race.altitude ?? 0,
+                       horizontalAccuracy: race.locationAccuracy ?? -1, verticalAccuracy: -1, timestamp: race.startedAt)
+        } }
+        var details = RaceExport.details(race)
+        details["clip"] = ["startRaceSeconds": clipStart, "startClockTime": RaceExport.iso(start + clipStart),
+                           "slowdown": slowdown]
+        return RaceExport.videoMetadata(location: place, created: start + clipStart, details: details)
     }
 
     private func saveClip(file: String) {
