@@ -71,6 +71,10 @@ Turn on **Multi-race link** in Labs and the main screen becomes a board for up t
 
 With **Film each start** on (under the starter's START), the starter phone's camera runs behind a see-through START button, always holding the last couple of seconds. Each START keeps 2 s before to 5 s after as a clip; the race's card then has **Start video**: jump to the START frame, step frame by frame, play at ¼ speed, or share. Clips stay on the starter phone (Documents/StartClips).
 
+### Course: virtual lines and buoys (Labs)
+
+**Labs > Course** shows a satellite map with your position. Place the start line (two ends), the finish line (two ends) and buoys, either by standing at the spot and tapping **here** or by tapping the map. It then shows live distances: behind or over the start line, metres to go to the finish, and the distance to each buoy, each with the GPS give-or-take. **Share this course** sends a code; whoever receives it copies the message and taps **Load a course from the clipboard** to see the same marks. GPS is a few metres off, so this is for setting up and lining up, not for judging starts or finishes.
+
 ### Trying the two-phone link on a Mac
 
 `bash scripts/two-phone-sim.sh` builds Dock Timer and opens two simulated iPhones in the Simulator app: **Finish phone** (Labs GPS tagging on) and **Start phone**, set about 500 m apart. Link them with the code and click START on the Start phone; the printed steps walk through it.

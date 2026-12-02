@@ -43,6 +43,11 @@ struct LabsView: View {
             } label: {
                 Label("Measure distance", systemImage: "ruler")
             }
+            NavigationLink {
+                CourseView()
+            } label: {
+                Label("Course: virtual lines and buoys", systemImage: "map")
+            }
         } header: {
             Text("GPS and time")
         } footer: {
