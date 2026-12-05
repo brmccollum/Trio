@@ -38,6 +38,7 @@ struct ContentView: View {
     /// A short note when a "go" was heard but changed nothing.
     @State private var goNotice: String?
     @State private var showLink = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var adjusting: ReviewTarget?
     /// Video mode keeps only the seconds around the finishes (History > Video storage).
     @AppStorage("trimVideo") private var trimVideo = true
@@ -111,11 +112,19 @@ struct ContentView: View {
             listener.onGo = { onset, estimated in heardGo(at: onset, estimated: estimated) }
             updateListening()
             updateTagging()
+            MacSender.shared.sync(timer.history)
         }
         .onChange(of: listenForGo) { _ in updateListening() }
         .onChange(of: labsOn) { _ in updateTagging() }
         .onChange(of: labsTagging) { _ in updateTagging() }
         .onChange(of: timer.phase) { _ in updateListening() }
+        // Labs: videos go to the paired Mac by themselves, but never start a send mid-race.
+        .onChange(of: timer.history) { races in
+            if timer.phase != .running, board.heats.isEmpty { MacSender.shared.sync(races) }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active, timer.phase != .running, board.heats.isEmpty { MacSender.shared.sync(timer.history) }
+        }
         .onChange(of: mode) { newMode in
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
             updateListening()

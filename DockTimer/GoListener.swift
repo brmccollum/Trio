@@ -155,7 +155,7 @@ final class GoListener: ObservableObject {
         task?.cancel()
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        request.contextualStrings = ["go", "go go go"]
+        request.contextualStrings = ["go", "go go go", "ready set go", "ready set up", "ready set start", "start"]
         request.taskHint = .confirmation
         if recognizer?.supportsOnDeviceRecognition == true {
             request.requiresOnDeviceRecognition = true
@@ -182,7 +182,7 @@ final class GoListener: ObservableObject {
         if let text {
             let words = text.lowercased().split { !$0.isLetter }.map(String.init)
             heard = words.suffix(4).joined(separator: " ")
-            let goes = words.filter { $0 == "go" }.count
+            let goes = Self.startWords(words)
             if goes > goesInRequest {
                 goesInRequest = goes
                 fire(trailingGoes: Self.trailingGoes(words))
@@ -191,6 +191,18 @@ final class GoListener: ObservableObject {
         if finished, state == .listening {
             startRecognition()
         }
+    }
+
+    /// How many start commands are in what was heard: "go", "start", and "up" only straight after "set"
+    /// ("ready, set, up"; sometimes heard as "setup"), because "up" alone turns up in ordinary talk.
+    static func startWords(_ words: [String]) -> Int {
+        words.indices.filter { i in
+            switch words[i] {
+            case "go", "start", "setup": return true
+            case "up": return i > 0 && words[i - 1] == "set"
+            default: return false
+            }
+        }.count
     }
 
     private static func trailingGoes(_ words: [String]) -> Int {

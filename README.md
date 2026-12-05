@@ -39,6 +39,8 @@ Listen for Go is in **Video** mode only.
 4. A box under the clock says where the start is: "Start is on the radio GO. Your tap was 0.25 s later", "Start is on your tap", or "Start set by hand".
 5. **Hear & adjust start** opens the Start page, where everything about the start is changed: the radio sound as a waveform with green (where "go" began), orange (your tap) and pink (where the clock starts). **Start on the radio GO** and **Start on my tap** put the start on either, so you can always go back; or drag on the sound, or nudge by hundredths, and play it to check. **Apply** moves every time in the race (and its video). The same page opens from the race in History and from the **Start** button while reviewing finish video.
 
+It also starts on **"start"**, and on **"up"** when it comes straight after "set" ("ready, set, up"). "Up" on its own is ignored, because it turns up in ordinary talk.
+
 It stays on for every race until you turn it off. It only acts on a "go" before the race or in the first seconds after START, never once a boat has finished, so shouting "go!" mid-race does nothing. The first time, iPhone asks to allow the microphone and speech recognition. Recognition runs on the phone where the phone supports it.
 
 ## Starting from the start line (two phones)
@@ -78,6 +80,16 @@ With **Film each start** on (under the starter's START), the starter phone's cam
 **Labs > Course** shows a satellite map with your position. Place the start line (two ends), the finish line (two ends) and buoys, either by standing at the spot and tapping **here** or by tapping the map. It then shows live distances: behind or over the start line, metres to go to the finish, and the distance to each buoy, each with the GPS give-or-take. **Share this course** sends a code; whoever receives it copies the message and taps **Load a course from the clipboard** to see the same marks. GPS is a few metres off, so this is for setting up and lining up, not for judging starts or finishes.
 
 After placing marks, tap **View course in camera** on an AR-capable iPhone. Hold the phone steady while it aligns, then point it at the water to see the green start, pink finish and orange buoys. Tap **Realign** if you move to a different spot. GPS and compass errors can shift the marks by several metres, and the camera view estimates water level at 1.5 m below the phone when you align.
+
+### Send videos to my Mac
+
+Race videos can go straight from the phone to your own Mac, with no cloud in between.
+
+1. On the Mac, in the Dock Timer folder: `bash scripts/mac-receiver/install.sh`. It starts a small receiver that runs whenever you are logged in, and opens a pairing code (a QR picture).
+2. Point the iPhone's camera at the code and tap the Dock Timer banner. The phone says **Paired**. The first time it sends, iPhone asks to let Dock Timer use the local network: allow it.
+3. From then on, whenever Dock Timer is open and the phone and Mac are on the same Wi-Fi, every race video the Mac doesn't have yet is sent, with a results file beside it (finishes, your taps as tapped, start, GPS if tagged). They land in `~/DockTimerVideos` on the Mac. **History > Send videos to my Mac** shows progress, and has **Send now** and **Unpair**.
+
+The phone and the Mac find each other on the local network and talk over an encrypted link keyed by the pairing code, so only that phone and that Mac can talk to each other. Nothing is uploaded to the internet. The pairing code is a secret: don't share the picture. Videos stay on the phone too. `bash scripts/mac-receiver/install.sh --remove` stops and removes the receiver.
 
 ### Trying the two-phone link on a Mac
 

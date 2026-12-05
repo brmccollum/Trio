@@ -18,6 +18,8 @@
 		D0C00000000000000000002C /* Course.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000002B /* Course.swift */; };
 		D0C00000000000000000002E /* CourseCameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000002D /* CourseCameraView.swift */; };
 		D0C00000000000000000003A /* VideoTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000002F /* VideoTrim.swift */; };
+		D0C00000000000000000003C /* MacLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000003B /* MacLink.swift */; };
+		D0C00000000000000000003E /* MacLinkWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000003D /* MacLinkWire.swift */; };
 		D0C00000000000000000002A /* CourseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000029 /* CourseView.swift */; };
 		D0C000000000000000000028 /* StartCam.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000027 /* StartCam.swift */; };
 		D0C000000000000000000026 /* MultiRace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000025 /* MultiRace.swift */; };
@@ -44,6 +46,9 @@
 		D0C00000000000000000002B /* Course.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Course.swift; sourceTree = "<group>"; };
 		D0C00000000000000000002D /* CourseCameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseCameraView.swift; sourceTree = "<group>"; };
 		D0C00000000000000000002F /* VideoTrim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTrim.swift; sourceTree = "<group>"; };
+		D0C00000000000000000003B /* MacLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLink.swift; sourceTree = "<group>"; };
+		D0C00000000000000000003D /* MacLinkWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLinkWire.swift; sourceTree = "<group>"; };
+		D0C00000000000000000003F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D0C000000000000000000029 /* CourseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000027 /* StartCam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartCam.swift; sourceTree = "<group>"; };
 		D0C000000000000000000025 /* MultiRace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiRace.swift; sourceTree = "<group>"; };
@@ -102,6 +107,9 @@
 				D0C00000000000000000002B /* Course.swift */,
 				D0C00000000000000000002D /* CourseCameraView.swift */,
 				D0C000000000000000000029 /* CourseView.swift */,
+				D0C00000000000000000003B /* MacLink.swift */,
+				D0C00000000000000000003D /* MacLinkWire.swift */,
+				D0C00000000000000000003F /* Info.plist */,
 				D0C00000000000000000002F /* VideoTrim.swift */,
 				D0C000000000000000000006 /* Assets.xcassets */,
 			);
@@ -206,6 +214,8 @@
 				D0C00000000000000000002C /* Course.swift in Sources */,
 				D0C00000000000000000002E /* CourseCameraView.swift in Sources */,
 				D0C00000000000000000002A /* CourseView.swift in Sources */,
+				D0C00000000000000000003C /* MacLink.swift in Sources */,
+				D0C00000000000000000003E /* MacLinkWire.swift in Sources */,
 				D0C00000000000000000003A /* VideoTrim.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -250,6 +260,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DockTimer/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Dock Timer";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films race finishes, and the Labs course camera shows virtual lines and buoys.";
@@ -281,6 +292,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DockTimer/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Dock Timer";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films race finishes, and the Labs course camera shows virtual lines and buoys.";

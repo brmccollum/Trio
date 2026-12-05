@@ -50,6 +50,16 @@ Not yet checked on a real phone (the simulator has no camera): the course camera
 after STOP on real 240 fps footage, and starting the next race while the last video is still saving. The cut itself
 was checked on the Mac against generated HEVC movies (with and without frame reordering).
 
+Build 22 added: Listen for Go also hears "start" and "set, up"; Labs "Send videos to my Mac" (`MacLink.swift`,
+`MacLinkWire.swift`, receiver in `scripts/mac-receiver`, installed on Bryan's Mac as LaunchAgent
+`com.docktimer.receiver`, videos in `~/DockTimerVideos`, key in `~/.docktimer/key`: never print or commit it).
+Checked simulator-to-Mac; not yet from a real phone (local-network prompt, QR scan through the Camera app).
+`DockTimer/Info.plist` holds only the keys Xcode can't generate (Bonjour service, URL scheme); the rest are still
+`INFOPLIST_KEY_` build settings.
+
+Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
+boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
+
 ## Working with Bryan
 
 - Messages are often dictated; restate a big feature in one plain sentence and get a yes before building it.

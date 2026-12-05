@@ -81,6 +81,7 @@ struct HistoryView: View {
                     timer.deleteRaces(ids: offsets.map { timer.history[$0].id })
                 }
                 storage
+                MacLinkSection(races: timer.history)
                 Section {
                     NavigationLink {
                         LabsView(timer: timer)
