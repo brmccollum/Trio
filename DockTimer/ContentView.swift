@@ -39,7 +39,11 @@ struct ContentView: View {
     @AppStorage("roster") private var rosterStored = ""
     @StateObject private var notes = VoiceNoteTaker()
     /// Labs: listen during the race for its title and who is in it.
-    private var voiceNotes: Bool { labsOn && labsVoiceNotes && !multiRace }
+    private var voiceNotes: Bool { labsOn && labsVoiceNotes }
+    /// A race is on the water (either screen), so voice notes should be listening.
+    private var notesListening: Bool {
+        voiceNotes && (multiRace ? !board.heats.isEmpty : timer.phase == .running)
+    }
     /// A short note when a "go" was heard but changed nothing.
     @State private var goNotice: String?
     @State private var showLink = false
@@ -55,7 +59,8 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { geo in
             if multiRace {
-                MultiRaceBoard(board: board, timer: timer, camera: camera, link: link, mode: $mode,
+                MultiRaceBoard(board: board, timer: timer, camera: camera, link: link, listener: listener,
+                               voiceNotes: voiceNotes, mode: $mode,
                                finishLine: $finishLine, showHistory: $showHistory, showLink: $showLink)
             } else if mode == .video {
                 VStack(spacing: 0) {
@@ -122,6 +127,8 @@ struct ContentView: View {
         }
         .onChange(of: listenForGo) { _ in updateListening() }
         .onChange(of: labsVoiceNotes) { _ in updateListening() }
+        .onChange(of: labsMultiRace) { _ in updateListening() }
+        .onChange(of: board.heats.count) { _ in updateListening() }
         .onChange(of: labsOn) { _ in
             updateTagging()
             updateListening()
@@ -181,8 +188,8 @@ struct ContentView: View {
                 || timer.phase == .stopped || goNotice != nil {
                 startNote(race)
             }
-            if voiceNotes, timer.phase != .idle, let race = timer.current {
-                notesLine(race)
+            if voiceNotes {
+                notesLine(timer.phase == .idle ? nil : timer.current)
             }
             HStack(spacing: 12) {
                 Button {
@@ -316,13 +323,16 @@ struct ContentView: View {
     }
 
     /// Labs voice notes: the race's spoken title and the roster names heard so far.
-    private func notesLine(_ race: Race) -> some View {
-        let parts = [race.title].compactMap { $0 } + (race.racers ?? [])
+    private func notesLine(_ race: Race?) -> some View {
+        let parts = [race?.title].compactMap { $0 } + (race?.racers ?? [])
         let waiting: String
-        switch listener.state {
-        case .noPermission: waiting = "Voice notes: allow Microphone and Speech in Settings"
-        case .failed(let why): waiting = "Voice notes: \(why)"
-        default: waiting = timer.phase == .running ? "Say \"race three\" or a paddler's name" : "No voice notes heard"
+        switch (listener.state, timer.phase) {
+        case (.noPermission, _): waiting = "Voice notes: allow Microphone and Speech in Settings"
+        case (.failed(let why), _): waiting = "Voice notes: \(why)"
+        case (_, .idle): waiting = "Voice notes on: listens once the race starts"
+        case (.listening, .running): waiting = "Listening: say \"race three\" or a paddler's name"
+        case (_, .running): waiting = "Voice notes: starting the microphone…"
+        case (_, .stopped): waiting = "No voice notes heard"
         }
         return VStack(alignment: .leading, spacing: 2) {
             Label(parts.isEmpty ? waiting : parts.joined(separator: " · "), systemImage: "mic.fill")
@@ -337,9 +347,19 @@ struct ContentView: View {
     }
 
     private func heardWords(_ words: [String], stretch: Int) {
-        guard voiceNotes, timer.phase == .running, let race = timer.current else { return }
-        if notes.hear(words, stretch: stretch, raceID: race.id, roster: Roster.names(rosterStored)) {
-            timer.setVoiceNotes(raceID: race.id, title: notes.found.title, racers: notes.found.racers, heard: notes.heard)
+        guard notesListening else { return }
+        let roster = Roster.names(rosterStored)
+        if multiRace {
+            // Several races at once: what is said belongs to the newest one.
+            guard let heat = board.heats.last else { return }
+            if notes.hear(words, stretch: stretch, raceID: heat.id, roster: roster) {
+                board.setVoiceNotes(heat.id, title: notes.found.title, racers: notes.found.racers, heard: notes.heard)
+            }
+        } else if let race = timer.current {
+            if notes.hear(words, stretch: stretch, raceID: race.id, roster: roster) {
+                timer.setVoiceNotes(raceID: race.id, title: notes.found.title, racers: notes.found.racers,
+                                    heard: notes.heard)
+            }
         }
     }
 
@@ -349,7 +369,7 @@ struct ContentView: View {
         let wanted = listenForGo && mode == .video && !multiRace && (timer.phase == .idle || (timer.phase == .running
             && (timer.current?.splits.isEmpty ?? false) && Clock.continuous() - timer.startTime < 4))
         listener.extraPhrases = voiceNotes ? VoiceNotes.phrases(roster: Roster.names(rosterStored)) : []
-        if wanted || (voiceNotes && timer.phase == .running) {
+        if wanted || notesListening {
             listener.start()
             if wanted, timer.phase == .running {
                 Task { @MainActor in
@@ -367,12 +387,12 @@ struct ContentView: View {
         let start = Clock.continuousTime(forEventUptime: onsetUptime)
         switch timer.phase {
         case .idle:
-            guard listenForGo, mode == .video else { return }
+            guard listenForGo, mode == .video, !multiRace else { return }
             goNotice = nil
             remoteStart(at: start, heardGo: true, estimated: estimated)
         case .running:
             // Voice notes keep the microphone on all race; a "go" only counts if Listen for Go is on.
-            guard listenForGo, mode == .video else { return }
+            guard listenForGo, mode == .video, !multiRace else { return }
             // Only straight after the start, and only if no one has finished: a "go" shouted mid-race
             // must not move anything.
             guard timer.current?.splits.isEmpty ?? false,

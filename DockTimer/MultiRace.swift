@@ -75,6 +75,14 @@ final class HeatBoard: ObservableObject {
     }
 
     func elapsed(_ heat: Heat) -> Double { Clock.continuous() - heat.start }
+
+    /// Labs voice notes for a race still on the water.
+    func setVoiceNotes(_ heatID: UUID, title: String?, racers: [String], heard: String) {
+        guard let i = heats.firstIndex(where: { $0.id == heatID }) else { return }
+        heats[i].race.title = title
+        heats[i].race.racers = racers.isEmpty ? nil : racers
+        heats[i].race.heardNotes = heard.isEmpty ? nil : heard
+    }
 }
 
 /// The finish phone's screen in multi-race mode: one pad per race in a grid, with the camera behind
@@ -84,6 +92,9 @@ struct MultiRaceBoard: View {
     @ObservedObject var timer: RaceTimer
     @ObservedObject var camera: VideoRecorder
     @ObservedObject var link: StartLink
+    @ObservedObject var listener: GoListener
+    /// Labs voice notes are on: what is said goes to the newest race.
+    let voiceNotes: Bool
     @Binding var mode: TimerMode
     @Binding var finishLine: FinishLine
     @Binding var showHistory: Bool
@@ -139,6 +150,12 @@ struct MultiRaceBoard: View {
             if camera.isRecording {
                 Text("● filming all races").font(.caption.weight(.bold)).foregroundColor(.red)
             }
+            if voiceNotes {
+                Label(notesStatus, systemImage: "mic.fill")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             let count = board.heats.count
             if !link.peerLinked, (1..<HeatBoard.maxHeats).contains(count) {
                 TapPad(color: .systemGreen, acceptsKeyboard: false) { timestamp in
@@ -163,6 +180,16 @@ struct MultiRaceBoard: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)
+    }
+
+    private var notesStatus: String {
+        switch listener.state {
+        case .noPermission: return "Voice notes: allow Microphone and Speech in Settings"
+        case .failed(let why): return "Voice notes: \(why)"
+        case .listening where !board.heats.isEmpty:
+            return listener.heard.isEmpty ? "Listening: say names for the newest race" : "heard: \(listener.heard)"
+        default: return "Voice notes on: listens while races are running"
+        }
     }
 
     @ViewBuilder
@@ -238,6 +265,14 @@ struct MultiRaceBoard: View {
                 if let last = heat.race.splits.last {
                     Text("\(heat.race.splits.count) · \(formatTime(last))")
                         .font(.subheadline.weight(.bold).monospacedDigit())
+                }
+                let said = [heat.race.title].compactMap { $0 } + (heat.race.racers ?? [])
+                if !said.isEmpty {
+                    Label(said.joined(separator: " · "), systemImage: "mic.fill")
+                        .font(.caption.weight(.bold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 8)
                 }
             }
             .foregroundColor(mode == .video ? .white : .black.opacity(0.75))

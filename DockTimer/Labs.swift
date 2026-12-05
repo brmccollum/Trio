@@ -83,7 +83,7 @@ struct LabsView: View {
         } header: {
             Text("Voice notes")
         } footer: {
-            Text("While a race is running the phone listens to you. Say \"race three\" (or \"heat three\") to title the race. Say names from your roster to list who is in it; a first name is enough unless two paddlers share it. Say \"scratch\" then a name to take one back out. Names are listed as in the race, not as the finish order. Asks for the microphone and speech recognition the first time. Not used with several races at once.")
+            Text("While a race is running the phone listens to you. Say \"race three\" (or \"heat three\") to title the race. Say names from your roster to list who is in it; a first name is enough unless two paddlers share it. Say \"scratch\" then a name to take one back out. Names are listed as in the race, not as the finish order. Asks for the microphone and speech recognition the first time. With several races at once, what you say goes to the newest race.")
         }
     }
 }

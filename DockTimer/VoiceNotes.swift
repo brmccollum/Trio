@@ -97,10 +97,16 @@ final class VoiceNoteTaker: ObservableObject {
     private var stretch: Int?
     private var base = VoiceNotes.Found()
     private var baseHeard = ""
+    /// Words at the front of this stretch that were said during an earlier race.
+    private var skip = 0
+    private var wordsSoFar = 0
 
     /// Takes the words of the current stretch. Returns true if the notes changed.
     func hear(_ words: [String], stretch: Int, raceID: UUID, roster: [String]) -> Bool {
+        if self.stretch != stretch { wordsSoFar = 0 }
         if self.raceID != raceID {
+            // A new race in the same stretch of listening: what was said for the last race stays with it.
+            skip = self.raceID == nil ? 0 : wordsSoFar
             self.raceID = raceID
             self.stretch = stretch
             base = VoiceNotes.Found()
@@ -111,7 +117,10 @@ final class VoiceNoteTaker: ObservableObject {
             self.stretch = stretch
             base = found
             baseHeard = heard
+            skip = 0
         }
+        wordsSoFar = words.count
+        let words = Array(words.dropFirst(skip))
         let before = (found, heard)
         found = VoiceNotes.apply(words, roster: roster, to: base)
         let all = (baseHeard.isEmpty ? "" : baseHeard + " ") + words.joined(separator: " ")

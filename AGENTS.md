@@ -59,7 +59,7 @@ Checked simulator-to-Mac; not yet from a real phone (local-network prompt, QR sc
 
 Build 24 added Labs voice notes (`VoiceNotes.swift`: pure word matching, tested on the Mac; `GoListener.onWords`
 feeds it; `Race.title/racers/heardNotes`) and the per-finish "your tap was X late" line in video review
-(`Race.tapOffsets`). Speech can't run in the simulator, so voice notes are untested on a phone: expect to tune
+(`Race.tapOffsets`). Build 25 made voice notes work on the multi-race board (notes go to the newest heat). Speech can't run in the simulator, so voice notes are untested on a phone: expect to tune
 name spelling (the recogniser may spell roster names differently; `heardNotes` shows what it wrote).
 
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
