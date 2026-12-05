@@ -108,6 +108,23 @@ func formatPrecise(_ t: Double) -> String {
     return String(format: "%d:%02d.%03d", ms / 60000, (ms / 1000) % 60, ms % 1000)
 }
 
+/// When something still running was last saved, on both clocks, so it can be picked up after the app
+/// is closed, crashes, or the phone restarts.
+struct LiveStamp: Codable {
+    var continuous = Clock.continuous()
+    var wall = Date().timeIntervalSince1970
+
+    /// Where a start saved as `start` (continuous clock) is on the continuous clock now.
+    /// Nil if it began more than 6 hours ago, which is not a race still on the water.
+    func restore(_ start: Double) -> Double? {
+        let now = Clock.continuous(), wallNow = Date().timeIntervalSince1970
+        // The continuous clock begins again when the phone restarts; then the wall clock carries it over.
+        let sameBoot = now >= continuous && abs((now - continuous) - (wallNow - wall)) < 2
+        let restored = sameBoot ? start : now - (wallNow - (wall - (continuous - start)))
+        return (0...6 * 3600).contains(now - restored) ? restored : nil
+    }
+}
+
 final class RaceTimer: ObservableObject {
     enum Phase { case idle, running, stopped }
 
@@ -117,6 +134,15 @@ final class RaceTimer: ObservableObject {
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var current: Race?
     @Published private(set) var history: [Race] = []
+    /// True when the running race was picked up after the app closed or crashed mid-race.
+    @Published private(set) var recovered = false
+
+    private struct Live: Codable {
+        var race: Race
+        var start: Double
+        var stamp = LiveStamp()
+    }
+    private static let liveKey = "liveRace"
 
     /// Continuous-clock time of the start tap; the camera uses it to place its frames on the race clock.
     private(set) var startTime = 0.0
@@ -126,6 +152,20 @@ final class RaceTimer: ObservableObject {
 
     init() {
         history = Store.load()
+        // A race that was running when the app last closed carries on from its real start.
+        guard let data = UserDefaults.standard.data(forKey: Self.liveKey),
+              let live = try? JSONDecoder().decode(Live.self, from: data) else { return }
+        guard let start = live.stamp.restore(live.start) else {
+            UserDefaults.standard.removeObject(forKey: Self.liveKey)
+            return
+        }
+        // Its finishes so far were also saved with the finished races; it is not finished yet.
+        history.removeAll { $0.id == live.race.id }
+        current = live.race
+        startTime = start
+        phase = .running
+        recovered = true
+        save()
     }
 
     /// Handles a touch-down or key press. `eventUptime` is the hardware event timestamp.
@@ -137,6 +177,8 @@ final class RaceTimer: ObservableObject {
             tapStart = t
             current = Race(startedAt: Date(), splits: [])
             phase = .running
+            recovered = false
+            save()
         case .running:
             let split = t - startTime
             guard split >= Self.startGuard else { return }
@@ -159,6 +201,8 @@ final class RaceTimer: ObservableObject {
                            linkedStart: heardGo ? nil : true, heardGo: heardGo ? true : nil,
                            goEstimated: estimated ? true : nil)
             phase = .running
+            recovered = false
+            save()
             return true
         case .running:
             // Already running (START tapped by hand, or a first guess at the "go"): this time is better.
@@ -416,6 +460,12 @@ final class RaceTimer: ObservableObject {
             all.insert(race, at: 0)
         }
         Store.save(all)
+        if phase == .running, let race = current,
+           let data = try? JSONEncoder().encode(Live(race: race, start: startTime)) {
+            UserDefaults.standard.set(data, forKey: Self.liveKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.liveKey)
+        }
     }
 }
 

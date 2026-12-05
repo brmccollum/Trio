@@ -62,6 +62,10 @@ feeds it; `Race.title/racers/heardNotes`) and the per-finish "your tap was X lat
 (`Race.tapOffsets`). Build 25 made voice notes work on the multi-race board (notes go to the newest heat). Speech can't run in the simulator, so voice notes are untested on a phone: expect to tune
 name spelling (the recogniser may spell roster names differently; `heardNotes` shows what it wrote).
 
+Build 26: a running race survives the app closing (`LiveStamp` + `liveRace` / `liveHeats` in UserDefaults, restored in
+`RaceTimer.init` and `HeatBoard.init`; checked in the simulator across kill and relaunch). The partial video is still
+lost on a crash; `movieFragmentInterval` on the writer would fix that but needs a real phone to check the cut.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

@@ -9,6 +9,8 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 3. Tap **STOP** when the race is over.
 4. The pad turns back into **START (next race)** a moment later: one touch saves the stopped race to **History** and starts the next one. **Reset** saves it without starting another.
 
+**If the app closes mid-race** (a crash, a swipe away, even the phone restarting), open it again: the race picks up where it left off, with the clock running from the real start and every finish so far still there. The multi-race board does the same. A video being filmed at that moment is lost; filming starts again when the app reopens in Video mode. A race left more than 6 hours is not picked up.
+
 Swipe a split left to delete a stray tap. Races in History can be shared as text or deleted.
 
 ## Video mode
@@ -51,6 +53,8 @@ A second phone at the start line can start your clock. Both phones need Dock Tim
 2. On the starter phone, tap the link icon, enter that six-letter code, and tap **Be the starter**. It becomes one big START button.
 3. When both show a green dot ("linked"), the starter taps START the instant the race goes. Your clock starts by itself.
 4. **False start: cancel** on the starter phone throws the race away on yours (if no one has finished yet).
+
+**For you, Bryan: how the linked timers work.** There is one clock, and it lives on the finish phone. The starter phone is only a remote START button: it tells the finish phone "the race began at this exact moment", and the finish phone starts (or corrects) its own clock to that moment. All the finish taps, the video and History stay on the finish phone. The starter phone sees the finishes come in, but it does not time anything itself. If the link drops mid-race nothing is lost: the finish phone's clock is already running. If the link is down at the start, tap START by hand; a late message from the starter still corrects it.
 
 The starter phone sends the exact moment its START was touched, not just "go". Both phones set their clocks from Apple's time server, so a message that takes half a second to arrive still starts your clock at the right instant. The status line shows how closely the two clocks agree. Messages go through ntfy.sh, a free relay, and carry only the link code and timestamps. If you also tap START by hand, the starter phone's time wins.
 

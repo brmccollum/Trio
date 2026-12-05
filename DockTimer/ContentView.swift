@@ -188,6 +188,12 @@ struct ContentView: View {
                 || timer.phase == .stopped || goNotice != nil {
                 startNote(race)
             }
+            if timer.recovered, timer.phase == .running {
+                Label("Picked up where it left off. The clock runs from the real start.", systemImage: "arrow.clockwise")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if voiceNotes {
                 notesLine(timer.phase == .idle ? nil : timer.current)
             }

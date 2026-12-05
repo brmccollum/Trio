@@ -5,7 +5,7 @@ import SwiftUI
 /// Finished races go into History like any other race.
 @MainActor
 final class HeatBoard: ObservableObject {
-    struct Heat: Identifiable {
+    struct Heat: Identifiable, Codable {
         var race: Race
         let number: Int
         /// Start on the continuous clock.
@@ -14,9 +14,19 @@ final class HeatBoard: ObservableObject {
     }
 
     static let maxHeats = 4
-    @Published private(set) var heats: [Heat] = []
+    @Published private(set) var heats: [Heat] = [] {
+        didSet { persist() }
+    }
+    /// True when the races on the board were picked up after the app closed or crashed.
+    @Published private(set) var recovered = false
     private var nextNumber = 1
     private let timer: RaceTimer
+
+    private struct Live: Codable {
+        var heats: [Heat]
+        var stamp = LiveStamp()
+    }
+    private static let liveKey = "liveHeats"
 
     /// Each finish as it is tapped (for the live feed to the starter).
     var onFinish: ((Heat, Int, Double) -> Void)?
@@ -25,6 +35,33 @@ final class HeatBoard: ObservableObject {
 
     init(timer: RaceTimer) {
         self.timer = timer
+        // Races that were on the water when the app last closed carry on from their real starts.
+        guard let data = UserDefaults.standard.data(forKey: Self.liveKey),
+              let live = try? JSONDecoder().decode(Live.self, from: data) else { return }
+        let defaults = UserDefaults.standard
+        let boardOn = defaults.bool(forKey: "labsOn") && defaults.bool(forKey: "labsMultiRace")
+        var restored: [Heat] = []
+        for var heat in live.heats {
+            if boardOn, let start = live.stamp.restore(heat.start) {
+                heat.start = start
+                restored.append(heat)
+            } else if heat.race.isWorthKeeping, timer.race(id: heat.id) == nil {
+                // Too old, or the board is switched off: keep what was timed.
+                timer.archive(heat.race)
+            }
+        }
+        nextNumber = (restored.map(\.number).max() ?? 0) + 1
+        recovered = !restored.isEmpty
+        heats = restored
+        persist()
+    }
+
+    private func persist() {
+        if heats.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.liveKey)
+        } else if let data = try? JSONEncoder().encode(Live(heats: heats)) {
+            UserDefaults.standard.set(data, forKey: Self.liveKey)
+        }
     }
 
     /// Starts a race at `start` (continuous clock). `number` comes from the starter phone.
@@ -37,6 +74,7 @@ final class HeatBoard: ObservableObject {
         let race = Race(startedAt: Date().addingTimeInterval(start - Clock.continuous()), splits: [],
                         linkedStart: fromStarter ? true : nil)
         let heat = Heat(race: race, number: n, start: start)
+        if heats.isEmpty { recovered = false }
         heats.append(heat)
         return heat
     }
@@ -149,6 +187,12 @@ struct MultiRaceBoard: View {
             }
             if camera.isRecording {
                 Text("● filming all races").font(.caption.weight(.bold)).foregroundColor(.red)
+            }
+            if board.recovered, !board.heats.isEmpty {
+                Label("Picked up where it left off. Clocks run from the real starts.", systemImage: "arrow.clockwise")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if voiceNotes {
                 Label(notesStatus, systemImage: "mic.fill")
