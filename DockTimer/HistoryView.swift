@@ -38,9 +38,16 @@ struct HistoryView: View {
                                     Image(systemName: "video.fill").foregroundColor(.orange)
                                 }
                             }
-                            Text("\(race.splits.count) finishers · last \(formatTime(race.splits.last ?? 0))")
+                            Text(race.splits.isEmpty ? "No finishes tapped"
+                                 : "\(race.splits.count) finishers · last \(formatTime(race.splits.last ?? 0))")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
+                            if let racers = race.racers, !racers.isEmpty {
+                                Label(racers.joined(separator: ", "), systemImage: "mic.fill")
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(2)
+                            }
                         }
                     }
                 }
@@ -301,7 +308,8 @@ struct RaceDetailView: View {
                 RaceSoundRow(url: Store.soundURL(file))
             }
             if let racers = race.racers, !racers.isEmpty {
-                Label("In this race: " + racers.joined(separator: ", "), systemImage: "mic.fill")
+                Label((race.splits.isEmpty ? "In this race (no finishes were tapped, so there are no times to put them on): "
+                       : "In this race: ") + racers.joined(separator: ", "), systemImage: "mic.fill")
                     .font(.footnote.weight(.semibold))
             }
             if let course = race.course {

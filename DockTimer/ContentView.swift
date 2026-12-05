@@ -363,7 +363,7 @@ struct ContentView: View {
         case (.listening, .running):
             waiting = Roster.names(rosterStored).isEmpty
                 ? "Listening. Roster is empty: say \"add\" then a name. Tap for help."
-                : "Listening: say \"race three\" or a paddler's name. Tap for help."
+                : "Listening: say a paddler's name, or a title like \"race one\". Tap for help."
         case (_, .running): waiting = "Voice notes: starting the microphone…"
         case (_, .stopped): waiting = "No voice notes heard"
         }

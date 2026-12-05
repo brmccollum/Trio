@@ -538,8 +538,9 @@ final class RaceTimer: ObservableObject {
 }
 
 extension Race {
-    /// A race goes into history if it has a finish, or a video to pick finishes from.
-    var isWorthKeeping: Bool { !splits.isEmpty || video != nil }
+    /// A race goes into history if it has a finish, a video to pick finishes from, or voice notes
+    /// (a spoken title or names), so naming a race is never thrown away.
+    var isWorthKeeping: Bool { !splits.isEmpty || video != nil || title != nil || !(racers ?? []).isEmpty }
 
     /// Race time of the start of the saved radio sound (works out older saves too).
     var soundStartRaceTime: Double? {
