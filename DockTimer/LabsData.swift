@@ -123,6 +123,9 @@ enum RaceExport {
                 return finish
             },
         ]
+        if let title = race.title { out["title"] = title }
+        if let racers = race.racers { out["racers"] = racers }
+        if let heard = race.heardNotes { out["heard"] = heard }
         if let start = race.startUTC { out["startTime"] = iso(start) }
         if let course = race.course {
             out["course"] = ["metres": (course.metres * 10).rounded() / 10, "giveOrTakeMetres": (course.error * 10).rounded() / 10,

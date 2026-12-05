@@ -57,6 +57,11 @@ Checked simulator-to-Mac; not yet from a real phone (local-network prompt, QR sc
 `DockTimer/Info.plist` holds only the keys Xcode can't generate (Bonjour service, URL scheme); the rest are still
 `INFOPLIST_KEY_` build settings.
 
+Build 24 added Labs voice notes (`VoiceNotes.swift`: pure word matching, tested on the Mac; `GoListener.onWords`
+feeds it; `Race.title/racers/heardNotes`) and the per-finish "your tap was X late" line in video review
+(`Race.tapOffsets`). Speech can't run in the simulator, so voice notes are untested on a phone: expect to tune
+name spelling (the recogniser may spell roster names differently; `heardNotes` shows what it wrote).
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

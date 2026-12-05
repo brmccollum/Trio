@@ -33,6 +33,11 @@ struct Race: Identifiable, Codable, Equatable {
     var tappedSplits: [Double]?
     /// Labs: paddler names by place.
     var names: [String]?
+    /// Labs voice notes: what the race was called out loud ("Race 3"), the roster names said during it,
+    /// and the last of what the phone heard.
+    var title: String?
+    var racers: [String]?
+    var heardNotes: String?
     /// Labs tagging: the start as a Unix time (moves with start corrections), and which clock set it.
     var startUTC: Double?
     var clockSource: String?
@@ -45,6 +50,26 @@ struct Race: Identifiable, Codable, Equatable {
     var startLineLatitude: Double?
     var startLineLongitude: Double?
     var startLineAccuracy: Double?
+}
+
+extension Race {
+    /// The name to list a race by: its spoken title if it has one, then when it started.
+    var label: String {
+        let when = startedAt.formatted(date: .abbreviated, time: .shortened)
+        return title.map { "\($0) · \(when)" } ?? when
+    }
+
+    /// For each finish, how much later (+) or earlier (−) it was tapped than where it is now, in seconds.
+    /// Nil for a finish with no tap of its own (added from the video, or the race is older than this).
+    var tapOffsets: [Double?] {
+        guard var unused = tappedSplits else { return splits.map { _ in nil } }
+        return splits.map { final in
+            guard let best = unused.enumerated().min(by: { abs($0.element - final) < abs($1.element - final) }),
+                  abs(best.element - final) < 0.75 else { return nil }
+            unused.remove(at: best.offset)
+            return best.element - final
+        }
+    }
 }
 
 enum Clock {
@@ -364,6 +389,14 @@ final class RaceTimer: ObservableObject {
 
     func setNames(raceID: UUID, names: [String]) {
         update(raceID) { $0.names = names }
+    }
+
+    func setVoiceNotes(raceID: UUID, title: String?, racers: [String], heard: String) {
+        update(raceID) { race in
+            race.title = title
+            race.racers = racers.isEmpty ? nil : racers
+            race.heardNotes = heard.isEmpty ? nil : heard
+        }
     }
 
     func setLine(raceID: UUID, line: FinishLine) {

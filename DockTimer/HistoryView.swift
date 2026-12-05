@@ -31,7 +31,7 @@ struct HistoryView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
-                                Text(race.startedAt.formatted(date: .abbreviated, time: .shortened))
+                                Text(race.label)
                                     .font(.headline)
                                 if race.video != nil {
                                     Image(systemName: "video.fill").foregroundColor(.orange)
@@ -181,7 +181,7 @@ struct VideoStorageView: View {
                 ForEach(races) { race in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(race.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.headline)
+                            Text(race.label).font(.headline)
                             Text(race.splits.isEmpty ? "No finishes yet. Tap to add them from the video."
                                  : "\(race.splits.count) finishes" + (isCut(race) ? " · cut to the finishes" : ""))
                                 .font(.footnote)
@@ -233,7 +233,7 @@ struct RaceDetailView: View {
     }
 
     private func title(_ race: Race) -> String {
-        race.startedAt.formatted(date: .abbreviated, time: .shortened)
+        race.label
     }
 
     private func shareText(_ race: Race) -> String {

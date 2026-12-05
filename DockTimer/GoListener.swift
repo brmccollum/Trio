@@ -24,12 +24,18 @@ final class GoListener: ObservableObject {
     /// recognised but its start couldn't be found in the sound). Can be called again within a couple
     /// of seconds with a better answer (for "go, go, go", once all three are recognised).
     var onGo: ((TimeInterval, Bool) -> Void)?
+    /// Labs voice notes: everything heard so far in the current stretch of listening, as lower-case
+    /// words, with a number that changes each time a new stretch begins (the words start again then).
+    var onWords: (([String], Int) -> Void)?
+    /// Extra words to expect (roster names), used from the next stretch of listening on.
+    var extraPhrases: [String] = []
 
     private let engine = AVAudioEngine()
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private var task: SFSpeechRecognitionTask?
     private var restart: Task<Void, Never>?
     private var goesInRequest = 0
+    private var requestNumber = 0
     private var lastFired: Double = 0
     private let audio = AudioBox()
 
@@ -156,6 +162,7 @@ final class GoListener: ObservableObject {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.contextualStrings = ["go", "go go go", "ready set go", "ready set up", "ready set start", "start"]
+            + extraPhrases
         request.taskHint = .confirmation
         if recognizer?.supportsOnDeviceRecognition == true {
             request.requiresOnDeviceRecognition = true
@@ -165,10 +172,12 @@ final class GoListener: ObservableObject {
         audio.request = request
         audio.lock.unlock()
         goesInRequest = 0
+        requestNumber += 1
+        let number = requestNumber
         task = recognizer?.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let finished = (result?.isFinal ?? false) || error != nil
-            Task { @MainActor in self?.recognized(text, finished: finished) }
+            Task { @MainActor in self?.recognized(text, finished: finished, request: number) }
         }
         restart?.cancel()
         restart = Task { [weak self] in
@@ -178,8 +187,11 @@ final class GoListener: ObservableObject {
         }
     }
 
-    private func recognized(_ text: String?, finished: Bool) {
+    private func recognized(_ text: String?, finished: Bool, request: Int) {
+        // A late answer from a stretch that has already been replaced.
+        guard request == requestNumber else { return }
         if let text {
+            onWords?(VoiceNotes.words(text), request)
             let words = text.lowercased().split { !$0.isLetter }.map(String.init)
             heard = words.suffix(4).joined(separator: " ")
             let goes = Self.startWords(words)

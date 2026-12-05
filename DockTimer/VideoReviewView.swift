@@ -518,6 +518,7 @@ struct VideoReviewView: View {
                     actionLabel("Add finish here", tint: .green)
                 }
             }
+            tapNote(race)
             finishChips(race)
         }
         .disabled(scrubber.frames.isEmpty)
@@ -588,6 +589,48 @@ struct VideoReviewView: View {
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(tint.opacity(0.85))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    /// For the chosen finish: how far the tap was from where the finish is now, and your usual miss
+    /// across every race, with a jump to where that says this finish probably is. Changes no times.
+    @ViewBuilder
+    private func tapNote(_ race: Race) -> some View {
+        if let selected, race.splits.indices.contains(selected) {
+            let offset = race.tapOffsets[selected]
+            let usual = usualTapOffset
+            HStack(spacing: 8) {
+                Text(Self.tapText(place: selected + 1, offset: offset, hasTaps: race.tappedSplits != nil))
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                if let usual {
+                    Button {
+                        // Where the tap was, less the usual miss.
+                        scrubber.show(raceTime: race.splits[selected] + (offset ?? 0) - usual.mean)
+                    } label: {
+                        Text(String(format: "Usual: %.2f s %@ ›", abs(usual.mean), usual.mean >= 0 ? "late" : "early"))
+                            .font(.footnote.weight(.semibold).monospacedDigit())
+                            .foregroundColor(.orange)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func tapText(place: Int, offset: Double?, hasTaps: Bool) -> String {
+        guard let offset else { return hasTaps ? "#\(place): no tap (added from video)" : "#\(place): tap not kept" }
+        if abs(offset) < 0.0005 { return "#\(place): as you tapped it" }
+        return String(format: "#%d: your tap was %.2f s %@", place, abs(offset), offset > 0 ? "late" : "early")
+    }
+
+    /// Your average tap miss over every finish you have moved (at least 5), late is positive.
+    private var usualTapOffset: (mean: Double, count: Int)? {
+        let moves = StatsView.finishMoves(timer.history + (timer.current.map { [$0] } ?? []))
+        guard moves.count >= 5 else { return nil }
+        return (moves.reduce(0, +) / Double(moves.count), moves.count)
     }
 
     /// Finishes as a row of chips: tap one to jump to its frame, press and hold to delete it.

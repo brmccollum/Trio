@@ -35,6 +35,11 @@ struct ContentView: View {
     @AppStorage("labsOn") private var labsOn = false
     @AppStorage("labsTagging") private var labsTagging = false
     @AppStorage("listenForGo") private var listenForGo = false
+    @AppStorage("labsVoiceNotes") private var labsVoiceNotes = false
+    @AppStorage("roster") private var rosterStored = ""
+    @StateObject private var notes = VoiceNoteTaker()
+    /// Labs: listen during the race for its title and who is in it.
+    private var voiceNotes: Bool { labsOn && labsVoiceNotes && !multiRace }
     /// A short note when a "go" was heard but changed nothing.
     @State private var goNotice: String?
     @State private var showLink = false
@@ -110,12 +115,17 @@ struct ContentView: View {
                 if multiRace { board.cancel(number: number) } else { falseStart() }
             }
             listener.onGo = { onset, estimated in heardGo(at: onset, estimated: estimated) }
+            listener.onWords = { words, stretch in heardWords(words, stretch: stretch) }
             updateListening()
             updateTagging()
             MacSender.shared.sync(timer.history)
         }
         .onChange(of: listenForGo) { _ in updateListening() }
-        .onChange(of: labsOn) { _ in updateTagging() }
+        .onChange(of: labsVoiceNotes) { _ in updateListening() }
+        .onChange(of: labsOn) { _ in
+            updateTagging()
+            updateListening()
+        }
         .onChange(of: labsTagging) { _ in updateTagging() }
         .onChange(of: timer.phase) { _ in updateListening() }
         // Labs: videos go to the paired Mac by themselves, but never start a send mid-race.
@@ -170,6 +180,9 @@ struct ContentView: View {
                race.heardGo == true || race.linkedStart == true || (race.startAdjust ?? 0) != 0
                 || timer.phase == .stopped || goNotice != nil {
                 startNote(race)
+            }
+            if voiceNotes, timer.phase != .idle, let race = timer.current {
+                notesLine(race)
             }
             HStack(spacing: 12) {
                 Button {
@@ -302,13 +315,43 @@ struct ContentView: View {
         }
     }
 
+    /// Labs voice notes: the race's spoken title and the roster names heard so far.
+    private func notesLine(_ race: Race) -> some View {
+        let parts = [race.title].compactMap { $0 } + (race.racers ?? [])
+        let waiting: String
+        switch listener.state {
+        case .noPermission: waiting = "Voice notes: allow Microphone and Speech in Settings"
+        case .failed(let why): waiting = "Voice notes: \(why)"
+        default: waiting = timer.phase == .running ? "Say \"race three\" or a paddler's name" : "No voice notes heard"
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            Label(parts.isEmpty ? waiting : parts.joined(separator: " · "), systemImage: "mic.fill")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+            if timer.phase == .running, !listener.heard.isEmpty {
+                Text("heard: \(listener.heard)").font(.caption2).foregroundColor(.secondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func heardWords(_ words: [String], stretch: Int) {
+        guard voiceNotes, timer.phase == .running, let race = timer.current else { return }
+        if notes.hear(words, stretch: stretch, raceID: race.id, roster: Roster.names(rosterStored)) {
+            timer.setVoiceNotes(raceID: race.id, title: notes.found.title, racers: notes.found.racers, heard: notes.heard)
+        }
+    }
+
     /// Listens before the race, and for a few seconds after a hand START so the "go" can correct it.
+    /// With Labs voice notes on, keeps listening for the whole race.
     private func updateListening() {
         let wanted = listenForGo && mode == .video && !multiRace && (timer.phase == .idle || (timer.phase == .running
             && (timer.current?.splits.isEmpty ?? false) && Clock.continuous() - timer.startTime < 4))
-        if wanted {
+        listener.extraPhrases = voiceNotes ? VoiceNotes.phrases(roster: Roster.names(rosterStored)) : []
+        if wanted || (voiceNotes && timer.phase == .running) {
             listener.start()
-            if timer.phase == .running {
+            if wanted, timer.phase == .running {
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                     updateListening()
@@ -328,11 +371,14 @@ struct ContentView: View {
             goNotice = nil
             remoteStart(at: start, heardGo: true, estimated: estimated)
         case .running:
+            // Voice notes keep the microphone on all race; a "go" only counts if Listen for Go is on.
+            guard listenForGo, mode == .video else { return }
             // Only straight after the start, and only if no one has finished: a "go" shouted mid-race
             // must not move anything.
             guard timer.current?.splits.isEmpty ?? false,
                   Clock.continuous() - timer.startTime < 5,
                   abs(start - timer.startTime) < 3 else {
+                if voiceNotes, Clock.continuous() - timer.startTime >= 5 { return }
                 showNotice("Heard \"go\" on the radio, but the race was already going, so nothing was changed.")
                 return
             }

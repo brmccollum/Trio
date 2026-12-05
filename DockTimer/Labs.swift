@@ -7,6 +7,7 @@ struct LabsView: View {
     @AppStorage("labsOn") private var labsOn = false
     @AppStorage("labsTagging") private var labsTagging = false
     @AppStorage("labsMultiRace") private var labsMultiRace = false
+    @AppStorage("labsVoiceNotes") private var labsVoiceNotes = false
 
     var body: some View {
         List {
@@ -77,6 +78,13 @@ struct LabsView: View {
         } header: {
             Text("Finishes")
         }
+        Section {
+            Toggle("Voice notes during a race", isOn: $labsVoiceNotes)
+        } header: {
+            Text("Voice notes")
+        } footer: {
+            Text("While a race is running the phone listens to you. Say \"race three\" (or \"heat three\") to title the race. Say names from your roster to list who is in it; a first name is enough unless two paddlers share it. Say \"scratch\" then a name to take one back out. Names are listed as in the race, not as the finish order. Asks for the microphone and speech recognition the first time. Not used with several races at once.")
+        }
     }
 }
 
@@ -85,7 +93,7 @@ private var allRaces: (RaceTimer) -> [Race] = { timer in
 }
 
 private func raceTitle(_ race: Race) -> String {
-    race.startedAt.formatted(date: .abbreviated, time: .shortened)
+    race.label
 }
 
 // MARK: - Photo finish
@@ -421,11 +429,16 @@ struct NameFinishersView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(selected < race.splits.count ? "Name for #\(selected + 1):" : "All named.")
                         .font(.subheadline.weight(.semibold))
+                    if let racers = race.racers, !racers.isEmpty {
+                        Text("Heard in this race (shown first): " + racers.joined(separator: ", "))
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
                     if Roster.names(stored).isEmpty {
                         NavigationLink("Add names to the roster first") { RosterView() }
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
-                        ForEach(Roster.names(stored), id: \.self) { name in
+                        ForEach(rosterOrder(race), id: \.self) { name in
                             let used = names.contains(name)
                             Button {
                                 guard selected < race.splits.count else { return }
@@ -462,6 +475,13 @@ struct NameFinishersView: View {
         } else {
             Text("This race was deleted.").foregroundColor(.secondary)
         }
+    }
+
+    /// The roster with the names heard during this race first.
+    private func rosterOrder(_ race: Race) -> [String] {
+        let roster = Roster.names(stored)
+        let heard = (race.racers ?? []).filter(roster.contains)
+        return heard + roster.filter { !heard.contains($0) }
     }
 
     private func padded(_ race: Race) -> [String] {
@@ -528,18 +548,7 @@ struct StatsView: View {
 
     /// Finishes whose time was changed after STOP: final minus the original tap (negative = tap was late).
     static func finishMoves(_ races: [Race]) -> [Double] {
-        var moves: [Double] = []
-        for race in races {
-            guard let taps = race.tappedSplits else { continue }
-            var unused = taps
-            for final in race.splits {
-                guard let best = unused.enumerated().min(by: { abs($0.element - final) < abs($1.element - final) }),
-                      abs(best.element - final) < 0.75 else { continue }
-                unused.remove(at: best.offset)
-                if abs(best.element - final) > 0.0005 { moves.append(best.element - final) }
-            }
-        }
-        return moves
+        races.flatMap { $0.tapOffsets.compactMap { $0 } }.filter { abs($0) > 0.0005 }
     }
 
     @ViewBuilder
