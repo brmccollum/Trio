@@ -59,6 +59,8 @@ struct ContentView: View {
     @State private var savingRace: UUID?
     /// Just after STOP the pad ignores touches, so a late tap for a boat can't start the next race.
     @State private var padLocked = false
+    /// Height of the upright header, so the camera can sit right below it.
+    @State private var headerHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -66,21 +68,33 @@ struct ContentView: View {
                 MultiRaceBoard(board: board, timer: timer, camera: camera, link: link, listener: listener,
                                voiceNotes: voiceNotes, mode: $mode,
                                finishLine: $finishLine, showHistory: $showHistory, showLink: $showLink)
-            } else if geo.size.width > geo.size.height {
-                landscape(geo.size)
             } else if mode == .video {
-                VStack(spacing: 0) {
-                    header
-                    // The camera fills everything below the header; the pad is glass laid over it.
+                // One camera view for both ways up, so turning the phone only moves the controls around it.
+                let wide = geo.size.width > geo.size.height
+                ZStack(alignment: .top) {
+                    // Upright: the camera fills everything below the header. On its side: the whole screen,
+                    // with a thin bar of controls across the top. The pad is glass laid over the bottom.
                     ZStack(alignment: .bottom) {
-                        cameraPanel
+                        cameraPanel(topInset: wide ? Self.barHeight : 0)
                         glassPad
-                            .frame(height: geo.size.height * 0.36)
-                            .padding(10)
+                            .frame(height: geo.size.height * (wide ? 0.3 : 0.36))
+                            .padding(wide ? 6 : 10)
                         FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
                                           editable: timer.phase != .running && camera.status == .ready)
                     }
+                    .padding(.top, wide ? 0 : headerHeight)
+                    if wide {
+                        landscapeBar
+                    } else {
+                        header
+                            .background(GeometryReader { box in
+                                Color.clear.preference(key: HeaderHeight.self, value: box.size.height)
+                            })
+                    }
                 }
+                .onPreferenceChange(HeaderHeight.self) { headerHeight = $0 }
+            } else if geo.size.width > geo.size.height {
+                landscape(geo.size)
             } else {
                 VStack(spacing: 0) {
                     header
@@ -183,29 +197,43 @@ struct ContentView: View {
 
     // MARK: Landscape
 
-    /// Phone on its side: controls in a column on the left, the camera (or the tap pad) filling the rest.
-    @ViewBuilder
+    private static let barHeight: CGFloat = 58
+
+    /// Video mode on its side: everything in one thin bar across the top, so the picture keeps the screen.
+    private var landscapeBar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                modeRow.frame(width: 240)
+                clockText(size: 30).frame(width: 130)
+                controlButtons
+            }
+            .frame(height: Self.barHeight - 8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Color.black.opacity(0.6).ignoresSafeArea(edges: [.top, .horizontal]))
+            // Notes about this race sit under the bar, on the left, clear of the finish line.
+            VStack(alignment: .leading, spacing: 4) {
+                linkLines
+                raceLines
+            }
+            .frame(maxWidth: 330, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.black.opacity(0.5))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .padding(.leading, 8)
+        }
+    }
+
+    /// Stopwatch on its side: controls and the finish list on the left, the tap pad filling the rest.
     private func landscape(_ size: CGSize) -> some View {
         HStack(spacing: 0) {
-            if mode == .video {
-                ScrollView { header }
-                    .frame(width: min(300, size.width * 0.36))
-                ZStack(alignment: .bottom) {
-                    cameraPanel
-                    glassPad
-                        .frame(height: size.height * 0.4)
-                        .padding(10)
-                    FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
-                                      editable: timer.phase != .running && camera.status == .ready)
-                }
-            } else {
-                VStack(spacing: 0) {
-                    header
-                    splitList
-                }
-                .frame(width: min(320, size.width * 0.4))
-                pad
+            VStack(spacing: 0) {
+                header
+                splitList
             }
+            .frame(width: min(320, size.width * 0.4))
+            pad
         }
     }
 
@@ -243,6 +271,17 @@ struct ContentView: View {
 
     private var header: some View {
         VStack(spacing: 8) {
+            modeRow
+            linkLines
+            clockText(size: mode == .video ? 46 : 68)
+            raceLines
+            controlButtons
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private var modeRow: some View {
             HStack(spacing: 10) {
                 Picker("Mode", selection: $mode) {
                     ForEach(TimerMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -268,6 +307,10 @@ struct ContentView: View {
                     .accessibilityLabel("Switch to several races at once")
                 }
             }
+    }
+
+    @ViewBuilder
+    private var linkLines: some View {
             if link.role == .finish {
                 LinkStatus(link: link)
             }
@@ -276,13 +319,19 @@ struct ContentView: View {
                     .font(.caption.weight(.bold))
                     .foregroundColor(.red)
             }
+    }
 
+    private func clockText(size: CGFloat) -> some View {
             TimelineView(.animation(paused: timer.phase != .running)) { _ in
                 Text(formatTime(timer.elapsed()))
-                    .font(.system(size: mode == .video ? 46 : 68, weight: .semibold, design: .monospaced))
+                    .font(.system(size: size, weight: .semibold, design: .monospaced))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
             }
+    }
+
+    @ViewBuilder
+    private var raceLines: some View {
             if let race = timer.current, timer.phase != .idle,
                race.heardGo == true || race.linkedStart == true || (race.startAdjust ?? 0) != 0
                 || timer.phase == .stopped || goNotice != nil {
@@ -297,6 +346,9 @@ struct ContentView: View {
             if voiceNotes {
                 notesLine(timer.phase == .idle ? nil : timer.current)
             }
+    }
+
+    private var controlButtons: some View {
             HStack(spacing: 12) {
                 Button {
                     showHistory = true
@@ -335,9 +387,6 @@ struct ContentView: View {
                     }
                 }
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
     }
 
     /// Where the start is, in plain words, and one button to the Start page where it can all be changed.
@@ -663,6 +712,8 @@ struct ContentView: View {
     private func controlLabel(_ text: String, color: Color) -> some View {
         Text(text)
             .font(.title3.weight(.bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .foregroundColor(.white)
             .frame(maxWidth: .infinity, minHeight: mode == .video ? 46 : 56)
             .background(color)
@@ -687,7 +738,7 @@ struct ContentView: View {
 
     // MARK: Video mode
 
-    private var cameraPanel: some View {
+    private func cameraPanel(topInset: CGFloat = 0) -> some View {
         ZStack {
             Color.black
             switch camera.status {
@@ -704,14 +755,14 @@ struct ContentView: View {
                 cameraMessage("\(reason) The stopwatch still works.")
             }
         }
-        .overlay(alignment: .topLeading) { cameraBadge }
+        .overlay(alignment: .topLeading) { cameraBadge.padding(.top, topInset) }
         .overlay(alignment: .center) {
             // Until the line has been moved once, say that it can be.
             if camera.status == .ready, timer.phase != .running, finishLine == FinishLine() {
                 badge("Drag the two pink circles onto your finish line", color: .black.opacity(0.6))
             }
         }
-        .overlay(alignment: .topTrailing) { lastFinish }
+        .overlay(alignment: .topTrailing) { lastFinish.padding(.top, topInset) }
         .clipped()
     }
 
@@ -879,4 +930,9 @@ struct SplitRow: View {
             }
         }
     }
+}
+
+private struct HeaderHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
