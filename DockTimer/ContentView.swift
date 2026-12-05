@@ -126,9 +126,13 @@ struct ContentView: View {
             if phase == .active, timer.phase != .running, board.heats.isEmpty { MacSender.shared.sync(timer.history) }
         }
         .onChange(of: mode) { newMode in
+            // The mode can change mid-race. Filming carries on behind the stopwatch (stopPreview never
+            // cuts a recording), and a race started on the stopwatch is filmed from the switch to Video.
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
+            filmIfRacing()
             updateListening()
         }
+        .onChange(of: camera.status) { _ in filmIfRacing() }
     }
 
     private var header: some View {
@@ -138,7 +142,6 @@ struct ContentView: View {
                     ForEach(TimerMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .disabled(timer.phase != .idle)
                 Button {
                     showLink = true
                 } label: {
@@ -150,6 +153,11 @@ struct ContentView: View {
             }
             if link.role == .finish {
                 LinkStatus(link: link)
+            }
+            if mode == .stopwatch, camera.isRecording {
+                Text("● still filming. Switch to Video to see the camera.")
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.red)
             }
 
             TimelineView(.animation(paused: timer.phase != .running)) { _ in
@@ -387,6 +395,13 @@ struct ContentView: View {
         timer.reset(keepEmpty: timer.current.map { $0.id == savingRace } ?? false)
     }
 
+    /// Video mode joined mid-race: start filming as soon as the camera is ready.
+    private func filmIfRacing() {
+        guard !multiRace, mode == .video, timer.phase == .running, camera.status == .ready,
+              !camera.isRecording, let race = timer.current else { return }
+        camera.startRecording(raceID: race.id)
+    }
+
     private func stopRace() {
         timer.stop()
         padLocked = true
@@ -407,6 +422,8 @@ struct ContentView: View {
             timer.attachVideo(raceID: recording.raceID, file: recording.file,
                               start: recording.firstFrame - raceStart, line: line)
         }
+        // The camera was kept on behind the stopwatch only for this recording.
+        if mode != .video { camera.stopPreview() }
     }
 
     private func controlLabel(_ text: String, color: Color) -> some View {
@@ -452,6 +469,12 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .topLeading) { cameraBadge }
+        .overlay(alignment: .center) {
+            // Until the line has been moved once, say that it can be.
+            if camera.status == .ready, timer.phase != .running, finishLine == FinishLine() {
+                badge("Drag the two pink circles onto your finish line", color: .black.opacity(0.6))
+            }
+        }
         .overlay(alignment: .topTrailing) { lastFinish }
         .clipped()
     }

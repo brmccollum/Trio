@@ -39,7 +39,7 @@ struct FinishLineOverlay: View {
                     path.move(to: a)
                     path.addLine(to: b)
                 }
-                .stroke(Neon.line, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .stroke(Neon.line, style: StrokeStyle(lineWidth: editable ? 2.5 : 1.5, lineCap: .round))
                 .shadow(color: Neon.line, radius: 3)
                 .shadow(color: Neon.line.opacity(0.7), radius: 8)
                 .allowsHitTesting(false)
@@ -63,11 +63,11 @@ struct FinishLineOverlay: View {
 
     private func handle(at point: CGPoint, move: @escaping (CGPoint) -> Void) -> some View {
         Circle()
-            .stroke(Neon.line, lineWidth: 2)
+            .stroke(Neon.line, lineWidth: 3)
             .background(Circle().fill(Color.black.opacity(0.3)))
-            .frame(width: 22, height: 22)
+            .frame(width: 34, height: 34)
             .shadow(color: Neon.line, radius: 4)
-            .frame(width: 48, height: 48)
+            .frame(width: 60, height: 60)
             .contentShape(Circle())
             .position(point)
             .gesture(

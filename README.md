@@ -13,7 +13,7 @@ Swipe a split left to delete a stray tap. Races in History can be shared as text
 
 ## Video mode
 
-Flip the switch at the top from **Stopwatch** to **Video** (only while the clock is stopped). The camera fills the screen and the tap pad becomes see-through glass over it. Aim the camera straight down the finish line, then drag the two ends of the thin neon line onto your finish marks. The line stays put between races and is saved with each race's video.
+Flip the switch at the top from **Stopwatch** to **Video**. You can switch either way in the middle of a race: filming carries on behind the stopwatch, and a race started on the stopwatch is filmed from the moment you switch to Video. The camera fills the screen and the tap pad becomes see-through glass over it. Aim the camera straight down the finish line, then drag the two ends of the thin neon line onto your finish marks. The line stays put between races and is saved with each race's video.
 
 1. **START** works as before, and also starts filming at the fastest rate the phone has (240 frames a second on most iPhones).
 2. Tap the pad as boats cross, exactly as in Stopwatch mode.
@@ -25,7 +25,7 @@ Flip the switch at the top from **Stopwatch** to **Video** (only while the clock
 
 The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
 
-**History > Video storage** shows how much space race videos use. **Keep only the finishes** (on by default) is the cut described above; a race stopped with no taps keeps its whole video so you can still find the finishes in it. Turn it off to keep whole races (roughly a gigabyte for a four-minute race). **Cut saved videos down to the finishes** does the same cut to videos already on the phone, to free space; what is cut away is gone for good.
+**History > Video storage** lists every race video, biggest first, with the space each uses. **Keep only the finishes from now on** (on by default) is the cut described above; a race stopped with no taps keeps its whole video so you can still find the finishes in it. Turn it off to keep whole races (roughly a gigabyte for a four-minute race). **Cut all videos down to the finishes** does the same cut to videos already on the phone, or tap **Cut** on one race; what is cut away is gone for good. Tap a race to open its video, for example to add finishes to one that has none so it can be cut.
 
 ## Listen for Go (radio starts)
 

@@ -277,10 +277,15 @@ final class RaceTimer: ObservableObject {
     /// Cuts every saved race video down to its finishes (History > Video storage). A recording shared by
     /// several races (multi-race) becomes one short video per race. Videos of races with no finishes,
     /// and the race on screen, are left alone.
+    /// `only` limits it to those video files; `progress` is told (done, total) before each file.
     @MainActor
-    func trimSavedVideos() async {
+    func trimSavedVideos(only: Set<String>? = nil, progress: (Int, Int) -> Void = { _, _ in }) async {
         let files = Set(history.compactMap(\.video)).subtracting([current?.video].compactMap { $0 })
-        for file in files {
+            .filter { file in only?.contains(file) ?? true }
+            .filter { file in !file.hasSuffix("-finish.mov") }
+            .sorted()
+        for (index, file) in files.enumerated() {
+            progress(index, files.count)
             let races = history.filter { $0.video == file }
             guard races.allSatisfy({ !$0.splits.isEmpty }) else { continue }
             var wholeNeeded = false

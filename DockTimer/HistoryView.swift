@@ -3,56 +3,22 @@ import SwiftUI
 struct HistoryView: View {
     @ObservedObject var timer: RaceTimer
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("trimVideo") private var trimVideo = true
     @State private var videoBytes: Int64 = 0
-    @State private var trimming = false
-    @State private var confirmTrim = false
-    @State private var trimNote: String?
-
-    private func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
 
     private var storage: some View {
         Section {
-            Toggle("Keep only the finishes", isOn: $trimVideo)
-            HStack {
-                Text("Race videos on this phone")
-                Spacer()
-                Text(size(videoBytes)).foregroundColor(.secondary)
-            }
-            Button {
-                confirmTrim = true
+            NavigationLink {
+                VideoStorageView(timer: timer)
             } label: {
-                if trimming {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("Cutting videos…")
-                    }
-                } else {
-                    Label("Cut saved videos down to the finishes", systemImage: "scissors")
+                HStack {
+                    Label("Video storage", systemImage: "internaldrive")
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: videoBytes, countStyle: .file))
+                        .foregroundColor(.secondary)
                 }
             }
-            .disabled(trimming || videoBytes == 0)
-            .confirmationDialog("Cut every saved race video down to its finishes? The rest of each video is deleted and can't be brought back.",
-                                isPresented: $confirmTrim, titleVisibility: .visible) {
-                Button("Cut saved videos", role: .destructive) {
-                    trimming = true
-                    trimNote = nil
-                    Task {
-                        let before = Store.videoBytes()
-                        await timer.trimSavedVideos()
-                        videoBytes = Store.videoBytes()
-                        trimNote = "Freed \(size(max(0, before - videoBytes)))."
-                        trimming = false
-                    }
-                }
-            }
-            if let trimNote { Text(trimNote).font(.footnote).foregroundColor(.secondary) }
-        } header: {
-            Text("Video storage")
         } footer: {
-            Text("On: after STOP, a race video keeps from 2.5 s before the first finish to 2.5 s after the last, and the rest is deleted. A race stopped with no finishes keeps its whole video. Off: the whole race is kept (about a gigabyte per four minutes).")
+            Text("See every race video by size and cut them down to the finishes.")
         }
     }
 
@@ -122,6 +88,132 @@ struct HistoryView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Every race video by size, with the cut down to the finishes: one at a time or all at once.
+struct VideoStorageView: View {
+    @ObservedObject var timer: RaceTimer
+    @AppStorage("trimVideo") private var trimVideo = true
+    @State private var sizes: [String: Int64] = [:]
+    @State private var total: Int64 = 0
+    @State private var working: String?
+    @State private var confirmAll = false
+    @State private var note: String?
+    @State private var reviewing: ReviewID?
+
+    private struct ReviewID: Identifiable {
+        let id: UUID
+    }
+
+    private func size(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    /// Races with a video, biggest first.
+    private var races: [Race] {
+        timer.history.filter { $0.video != nil }.sorted { (sizes[$0.video!] ?? 0) > (sizes[$1.video!] ?? 0) }
+    }
+
+    private func isCut(_ race: Race) -> Bool { race.video?.hasSuffix("-finish.mov") ?? false }
+
+    private func canCut(_ race: Race) -> Bool {
+        guard let file = race.video, !isCut(race) else { return false }
+        // A recording shared by several races is cut only when every one of them has finishes.
+        return timer.history.filter { $0.video == file }.allSatisfy { !$0.splits.isEmpty }
+    }
+
+    private func refresh() {
+        var found: [String: Int64] = [:]
+        for file in Set(timer.history.compactMap(\.video)) {
+            found[file] = ((try? FileManager.default.attributesOfItem(atPath: Store.videoURL(file).path)[.size] as? Int64) ?? nil) ?? 0
+        }
+        sizes = found
+        total = Store.videoBytes()
+    }
+
+    private func cut(only: Set<String>?) {
+        let before = Store.videoBytes()
+        note = nil
+        working = "Cutting…"
+        Task {
+            await timer.trimSavedVideos(only: only) { done, count in
+                working = count > 1 ? "Cutting video \(done + 1) of \(count)…" : "Cutting…"
+            }
+            refresh()
+            let freed = max(0, before - total)
+            note = freed > 0 ? "Freed \(size(freed))." : "Nothing to cut: these videos are already short, or have no finishes."
+            working = nil
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    Text("Race videos on this phone")
+                    Spacer()
+                    Text(size(total)).foregroundColor(.secondary)
+                }
+                Toggle("Keep only the finishes from now on", isOn: $trimVideo)
+            } footer: {
+                Text("On: after STOP, a race video keeps from 2.5 s before the first finish to 2.5 s after the last. A race stopped with no finishes keeps its whole video. Off: the whole race is kept.")
+            }
+            Section {
+                Button {
+                    confirmAll = true
+                } label: {
+                    Label("Cut all videos down to the finishes", systemImage: "scissors")
+                }
+                .disabled(working != nil || !races.contains(where: canCut))
+                if let working {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text(working)
+                    }
+                }
+                if let note { Text(note).font(.footnote).foregroundColor(.secondary) }
+            } footer: {
+                Text("What is cut away is deleted from this phone for good. If you send videos to your Mac, open Dock Timer on your Wi-Fi first and let them go across: the Mac then keeps the whole race.")
+            }
+            Section {
+                ForEach(races) { race in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(race.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.headline)
+                            Text(race.splits.isEmpty ? "No finishes yet. Tap to add them from the video."
+                                 : "\(race.splits.count) finishes" + (isCut(race) ? " · cut to the finishes" : ""))
+                                .font(.footnote)
+                                .foregroundColor(race.splits.isEmpty ? .orange : .secondary)
+                        }
+                        Spacer()
+                        Text(size(sizes[race.video ?? ""] ?? 0)).font(.subheadline.monospacedDigit())
+                        if canCut(race) {
+                            Button("Cut") { cut(only: [race.video ?? ""]) }
+                                .buttonStyle(.bordered)
+                                .disabled(working != nil)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { if working == nil { reviewing = ReviewID(id: race.id) } }
+                }
+            } header: {
+                Text("Biggest first")
+            } footer: {
+                Text("Tap a race to open its video. A video with no finishes can't be cut until you add them there.")
+            }
+        }
+        .navigationTitle("Video storage")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refresh)
+        .onChange(of: timer.history) { _ in refresh() }
+        .confirmationDialog("Cut every race video down to its finishes? The rest of each video is deleted and can't be brought back.",
+                            isPresented: $confirmAll, titleVisibility: .visible) {
+            Button("Cut all videos", role: .destructive) { cut(only: nil) }
+        }
+        .fullScreenCover(item: $reviewing) { target in
+            VideoReviewView(timer: timer, raceID: target.id)
         }
     }
 }
