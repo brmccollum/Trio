@@ -82,7 +82,19 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
 
     // MARK: Preview
 
+    /// Simulator only (it has no camera): pretend to be ready and to film, so the screens can be tested.
+    #if targetEnvironment(simulator)
+    static let fake = ProcessInfo.processInfo.arguments.contains("-fakeCamera")
+    #else
+    static let fake = false
+    #endif
+
     func startPreview() {
+        if Self.fake {
+            status = .ready
+            frameRate = 240
+            return
+        }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             run()
@@ -192,6 +204,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     /// `metadata` (Labs GPS and time tags) is written into the movie.
     func startRecording(raceID: UUID, metadata: [AVMetadataItem] = []) {
         isRecording = true
+        if Self.fake { return }
         queue.async {
             guard self.configured, self.active == nil else {
                 DispatchQueue.main.async { self.isRecording = false }

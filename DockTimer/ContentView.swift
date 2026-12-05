@@ -69,27 +69,35 @@ struct ContentView: View {
                                voiceNotes: voiceNotes, mode: $mode,
                                finishLine: $finishLine, showHistory: $showHistory, showLink: $showLink)
             } else if mode == .video {
-                // One camera view for both ways up, so turning the phone only moves the controls around it.
+                // The camera is the whole screen, edge to edge, both ways up. The controls are glass laid
+                // over it: a header (upright) or one thin bar (on its side) on top, the tap pad at the bottom.
+                // One camera view for both, so turning the phone only moves the glass around.
                 let wide = geo.size.width > geo.size.height
                 ZStack(alignment: .top) {
-                    // Upright: the camera fills everything below the header. On its side: the whole screen,
-                    // with a thin bar of controls across the top. The pad is glass laid over the bottom.
-                    ZStack(alignment: .bottom) {
-                        cameraPanel(topInset: wide ? Self.barHeight : 0)
-                        glassPad
-                            .frame(height: geo.size.height * (wide ? 0.3 : 0.36))
-                            .padding(wide ? 6 : 10)
+                    ZStack {
+                        cameraPanel(insets: EdgeInsets(
+                            top: geo.safeAreaInsets.top + (wide ? Self.barHeight : headerHeight) + 10,
+                            leading: geo.safeAreaInsets.leading + 8, bottom: 0,
+                            trailing: geo.safeAreaInsets.trailing + 8))
                         FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
                                           editable: timer.phase != .running && camera.status == .ready)
                     }
-                    .padding(.top, wide ? 0 : headerHeight)
-                    if wide {
-                        landscapeBar
-                    } else {
-                        header
-                            .background(GeometryReader { box in
-                                Color.clear.preference(key: HeaderHeight.self, value: box.size.height)
-                            })
+                    .ignoresSafeArea()
+                    VStack(spacing: 0) {
+                        if wide {
+                            landscapeBar
+                        } else {
+                            header
+                                .liquidBackground(tint: .black, cornerRadius: 24)
+                                .padding(.horizontal, 8)
+                                .background(GeometryReader { box in
+                                    Color.clear.preference(key: HeaderHeight.self, value: box.size.height)
+                                })
+                        }
+                        Spacer(minLength: 0)
+                        glassPad
+                            .frame(height: geo.size.height * (wide ? 0.3 : 0.36))
+                            .padding(wide ? 6 : 10)
                     }
                 }
                 .onPreferenceChange(HeaderHeight.self) { headerHeight = $0 }
@@ -115,6 +123,10 @@ struct ContentView: View {
             }
         }
         .onChange(of: turnKey) { _ in updateTurning() }
+        // The review screen decodes video; don't run the 240 fps camera behind it as well.
+        .onChange(of: review?.id) { open in
+            if open != nil { camera.stopPreview() } else if mode == .video { camera.startPreview() }
+        }
         .defersSystemGestures(on: .bottom)
         .sheet(isPresented: $showHistory) {
             HistoryView(timer: timer)
@@ -210,7 +222,7 @@ struct ContentView: View {
             .frame(height: Self.barHeight - 8)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(Color.black.opacity(0.6).ignoresSafeArea(edges: [.top, .horizontal]))
+            .liquidBackground(tint: .black, cornerRadius: 20)
             // Notes about this race sit under the bar, on the left, clear of the finish line.
             VStack(alignment: .leading, spacing: 4) {
                 linkLines
@@ -219,9 +231,8 @@ struct ContentView: View {
             .frame(maxWidth: 330, alignment: .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Color.black.opacity(0.5))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .padding(.leading, 8)
+            .liquidBackground(tint: .black, cornerRadius: 12)
+            .opacity(showsRaceLines ? 1 : 0)
         }
     }
 
@@ -237,10 +248,14 @@ struct ContentView: View {
         }
     }
 
-    /// Only the plain one-race screen turns; sheets, the multi-race board and the starter screen stay upright.
-    private var mayTurn: Bool {
-        !multiRace && !showHistory && review == nil && !showLink && adjusting == nil && !showNotesHelp
-            && link.role != .starter
+    /// Everything turns with the phone except the multi-race board and the starter screen. Sheets turn too:
+    /// forcing them upright made the screen spin every time History or a review opened from a sideways race.
+    private var mayTurn: Bool { !multiRace && link.role != .starter }
+
+    /// Whether there is anything to say under the sideways bar (an empty glass box would just hide water).
+    private var showsRaceLines: Bool {
+        voiceNotes || link.role == .finish || goNotice != nil || (timer.recovered && timer.phase == .running)
+            || (timer.phase != .idle && timer.current != nil)
     }
 
     private var turnKey: String { "\(mayTurn) \(timer.phase == .running) \(camera.isRecording)" }
@@ -738,7 +753,7 @@ struct ContentView: View {
 
     // MARK: Video mode
 
-    private func cameraPanel(topInset: CGFloat = 0) -> some View {
+    private func cameraPanel(insets: EdgeInsets = EdgeInsets()) -> some View {
         ZStack {
             Color.black
             switch camera.status {
@@ -755,14 +770,14 @@ struct ContentView: View {
                 cameraMessage("\(reason) The stopwatch still works.")
             }
         }
-        .overlay(alignment: .topLeading) { cameraBadge.padding(.top, topInset) }
+        .overlay(alignment: .topLeading) { cameraBadge.padding(insets) }
         .overlay(alignment: .center) {
             // Until the line has been moved once, say that it can be.
             if camera.status == .ready, timer.phase != .running, finishLine == FinishLine() {
                 badge("Drag the two pink circles onto your finish line", color: .black.opacity(0.6))
             }
         }
-        .overlay(alignment: .topTrailing) { lastFinish.padding(.top, topInset) }
+        .overlay(alignment: .topTrailing) { lastFinish.padding(insets) }
         .clipped()
     }
 

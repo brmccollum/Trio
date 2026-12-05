@@ -108,13 +108,14 @@ struct HistoryView: View {
 }
 
 /// A small picture of a race's finishes from its video: the first finish, then each of the others in turn.
+/// Pictures are made once, one at a time, from the nearest quick-to-reach frame (within half a second of the
+/// finish) and kept on disk: decoding exact 240 fps frames for every row made the phone run hot.
 struct FinishThumb: View {
     let race: Race
     @State private var frames: [UIImage] = []
     @State private var showing = 0
 
-    private static let cache = NSCache<NSString, UIImage>()
-    private static let most = 8
+    private static let most = 4
 
     /// Where in the video each finish is (the first few), or the start of the video if there are none.
     private var moments: [Double] {
@@ -149,41 +150,63 @@ struct FinishThumb: View {
         }
         .frame(width: 76, height: 76)
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        .task(id: "\(race.video ?? "") \(moments)") { await load() }
-        .onReceive(Timer.publish(every: 0.9, on: .main, in: .common).autoconnect()) { _ in
-            if frames.count > 1 { showing = (showing + 1) % frames.count }
-        }
-    }
-
-    private func load() async {
-        guard let file = race.video else { return }
-        let times = moments
-        var found: [UIImage] = []
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: Store.videoURL(file)))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 320, height: 320)
-        generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 60)
-        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 60)
-        for time in times {
-            if Task.isCancelled { return }
-            let key = "\(file) \(Int((time * 100).rounded()))" as NSString
-            if let image = Self.cache.object(forKey: key) {
-                found.append(image)
-                continue
-            }
-            let image: UIImage? = await withCheckedContinuation { done in
-                generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: CMTime(seconds: time, preferredTimescale: 600))]) { _, picture, _, _, _ in
-                    done.resume(returning: picture.map { UIImage(cgImage: $0) })
+        .task(id: "\(race.video ?? "") \(moments)") {
+            guard let file = race.video else { return }
+            var found: [UIImage] = []
+            for time in moments {
+                if Task.isCancelled { return }
+                if let image = await ThumbMaker.shared.picture(file: file, at: time) {
+                    found.append(image)
+                    frames = found
                 }
             }
-            if let image {
-                Self.cache.setObject(image, forKey: key)
-                found.append(image)
-                frames = found
+            showing = 0
+            // Step through the finishes, about one a second, while this row is on screen.
+            while frames.count > 1, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                showing = (showing + 1) % frames.count
             }
         }
-        frames = found
-        showing = 0
+    }
+}
+
+/// Makes History's small pictures one at a time and keeps them in the caches folder.
+actor ThumbMaker {
+    static let shared = ThumbMaker()
+    private let memory = NSCache<NSString, UIImage>()
+
+    private static var folder: URL {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Thumbs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    func picture(file: String, at time: Double) async -> UIImage? {
+        let name = "\(file)-\(Int((time * 10).rounded())).jpg"
+        if let image = memory.object(forKey: name as NSString) { return image }
+        let saved = Self.folder.appendingPathComponent(name)
+        if let image = UIImage(contentsOfFile: saved.path) {
+            memory.setObject(image, forKey: name as NSString)
+            return image
+        }
+        let source = Store.videoURL(file)
+        guard FileManager.default.fileExists(atPath: source.path) else { return nil }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: source))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 240, height: 240)
+        // Race videos have a key frame every second; half a second either way always reaches one cheaply.
+        generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 2)
+        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 2)
+        let image: UIImage? = await withCheckedContinuation { done in
+            generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: CMTime(seconds: time, preferredTimescale: 600))]) { _, picture, _, _, _ in
+                done.resume(returning: picture.map { UIImage(cgImage: $0) })
+            }
+        }
+        guard let image else { return nil }
+        memory.setObject(image, forKey: name as NSString)
+        try? image.jpegData(compressionQuality: 0.7)?.write(to: saved)
+        return image
     }
 }
 
