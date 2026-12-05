@@ -103,6 +103,9 @@ struct BaysylAddOnState: Codable, Equatable {
     /// part of the settings fingerprint.
     var noteOutboxCount: Int? = nil
     var noteOutboxOldestAt: Date? = nil
+    /// "Sleep on chart" (the switch starts on; needs "Share sleep and workouts", so it is off while that is
+    /// off and in safe mode). Optional for the same reason as `coffeeButton`.
+    var sleepMarkers: Bool? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
@@ -201,7 +204,8 @@ struct BaysylAddOnState: Codable, Equatable {
         BaysylAddOns.quietNoticeKey: true,
         BaysylAddOns.workoutMarkersKey: true,
         BaysylAddOns.sensorMarkersKey: true,
-        BaysylAddOns.sensorLifeKey: true
+        BaysylAddOns.sensorLifeKey: true,
+        BaysylAddOns.sleepMarkersKey: true
     ]
 
     /// Reported as "is there a value", not as a switch.
@@ -248,7 +252,8 @@ struct BaysylAddOnState: Codable, Equatable {
             maxHeartRateSource: heart.source.rawValue,
             heartZones: zones.bounds,
             heartZonesSource: zones.source.rawValue,
-            sensorLife: addOn(BaysylAddOns.sensorLifeKey)
+            sensorLife: addOn(BaysylAddOns.sensorLifeKey),
+            sleepMarkers: health && stored(BaysylAddOns.sleepMarkersKey)
         )
     }
 
@@ -278,6 +283,8 @@ struct BaysylAddOnState: Codable, Equatable {
         parts.append("watch \(word(watchExtras))")
         parts.append("health \(word(healthShare))")
         parts.append("health days \(word(healthDays))")
+        // Beside the switch it depends on (and so the line still ends with the workout markers).
+        if let sleepMarkers { parts.append("sleep markers \(word(sleepMarkers))") }
         parts.append("brief \(word(brief))")
         parts.append("brief folder \(briefFolderChosen ? "chosen" : "none")")
         if let quietNotice { parts.append("quiet notice \(word(quietNotice))") }

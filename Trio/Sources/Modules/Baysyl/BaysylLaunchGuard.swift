@@ -554,6 +554,10 @@ enum BaysylAddOns {
     /// "Workouts on the chart": bands and chips for Apple Health workouts on the Home chart. On by default.
     static let workoutMarkersKey = "bryan.addons.workoutMarkers"
 
+    /// "Sleep on chart": a soft band for each Apple Health sleep period on the Home chart. On by default;
+    /// shows nothing unless "Share sleep and workouts" is on.
+    static let sleepMarkersKey = "bryan.addons.sleepMarkers"
+
     /// "Sensor changes on the chart": a rule and a tag where the CGM sensor session began and where it ends.
     /// On by default.
     static let sensorMarkersKey = "bryan.addons.sensorMarkers"
@@ -608,6 +612,12 @@ enum BaysylAddOns {
     /// Workouts are drawn on the Home chart. On by default, off in safe mode.
     static var workoutMarkers: Bool {
         isOn(key: workoutMarkersKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
+    }
+
+    /// Sleep periods are drawn on the Home chart. On by default, off in safe mode. The stored switch only:
+    /// the reader and the chart also need "Share sleep and workouts" to be on.
+    static var sleepMarkers: Bool {
+        isOn(key: sleepMarkersKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
     }
 
     /// The sensor life readout is shown on Home. On by default, off in safe mode.

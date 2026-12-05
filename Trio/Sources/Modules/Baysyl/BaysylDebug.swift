@@ -20,6 +20,7 @@ import WidgetKit
 //                                 and -BaysylLivePod 90 for a pod that reaches 72 hours in 90 minutes
 //   -BaysylPodExpires 90          the Home chart's pod markers, for a pod that reaches 72 hours in 90 minutes
 //                                 (-4200 puts the change itself, 72 hours earlier, two hours back on the chart)
+//   -BaysylSleepSample 1          the Home chart's sleep bands: a made-up night and a made-up nap
 //   -BaysylWorkoutSample 1        the Home chart's workout bands: a made-up 58-minute paddle and 12-minute run,
 //                                 each with a made-up heart-rate line
 //                                 (nothing is read from Health while this is set)

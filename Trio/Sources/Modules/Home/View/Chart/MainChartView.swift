@@ -110,6 +110,10 @@ struct MainChartView: View {
     /// "Workouts on the chart" (display only). The stored switch; safe mode is kept by the reader, which
     /// hands over nothing while add-ons are off.
     @AppStorage(BaysylAddOns.workoutMarkersKey) private var workoutMarkersOn = true
+    /// "Sleep on chart" (display only): its stored switch and the stored "Share sleep and workouts" switch it
+    /// needs. Safe mode is checked where the bands are worked out.
+    @AppStorage(BaysylAddOns.sleepMarkersKey) private var sleepMarkersOn = true
+    @AppStorage(HealthShareDefaultsStore.enabledKey) private var healthShareOn = false
     /// "Sensor changes on the chart" (display only). The stored switch; safe mode is kept by the Home model,
     /// which holds no session while add-ons are off.
     @AppStorage(BaysylAddOns.sensorMarkersKey) private var sensorMarkersOn = true
@@ -126,6 +130,12 @@ struct MainChartView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // Sleep from Apple Health: the faintest layer, behind the workouts and BEHIND the canvas, so the
+            // glucose dots are drawn over it. A few rectangles; the canvas is never re-laid for it.
+            sleepBandsOverlay
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
+
             // Workouts from Apple Health, shaded BEHIND the canvas so the glucose line is drawn over them.
             // Pure overlay like the pod markers: a few rectangles, the canvas is never re-laid for it.
             workoutBandsOverlay
@@ -188,6 +198,12 @@ struct MainChartView: View {
                 .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
                 .allowsHitTesting(false)
                 .onChange(of: coffeeSerial) { _, _ in coffeeTaps = MainChartView.loadCoffeeTaps() }
+
+            // While the scrubbed time is inside a sleep period: one chip with its length and times, above the
+            // coffee lane and clear of the tags at the top.
+            ZStack(alignment: .topLeading) { sleepChipOverlay }
+                .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
+                .allowsHitTesting(false)
 
             nowOffscreenGradient
 
@@ -1477,6 +1493,114 @@ extension MainChartView {
                     }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Sleep markers (display only)
+
+extension MainChartView {
+    /// The sleep periods that touch the visible time range, clipped to it. A handful of comparisons.
+    /// Nothing in safe mode, with "Sleep on chart" off or with "Share sleep and workouts" off.
+    private var sleepBands: [SleepMarkers.Band] {
+        guard sleepMarkersOn, healthShareOn, !BaysylLaunchGuard.shared.isSafeMode else { return [] }
+        let items = SleepMarkerStore.shared.items
+        guard !items.isEmpty else { return [] }
+        return SleepMarkers.bands(
+            items,
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds)
+        )
+    }
+
+    /// Off-world: a night blue kept apart from the violet of insulin and the mint of workouts. Stock: indigo.
+    private var sleepTint: Color {
+        OffworldTheme.isEnabled ? OffworldLive.color(0x6F84FF) : Color.indigo
+    }
+
+    /// The wash of a sleep band: strongest at the bottom of the glucose pane and almost nothing at the top,
+    /// the other way round from a workout band, so the two can be told apart where they meet.
+    private func sleepWash(_ tint: Color, themed: Bool) -> LinearGradient {
+        let top: Color = tint.opacity(themed ? 0.04 : 0.03)
+        let bottom: Color = tint.opacity(themed ? 0.16 : 0.12)
+        return LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Time in bed with no asleep stage is drawn fainter than sleep.
+    private func sleepStrength(_ kind: SleepMarkers.Kind) -> Double {
+        kind == .inBed ? 0.6 : 1
+    }
+
+    /// A very soft band down the glucose pane from the period's start to its end, with a thin bar along the
+    /// bottom edge (under the coffee cups' lane). No edge lines: the bar's ends mark the start and the end.
+    @ViewBuilder private var sleepBandsOverlay: some View {
+        let themed = OffworldTheme.isEnabled
+        let tint = sleepTint
+        let wash = sleepWash(tint, themed: themed)
+        let bar: Color = tint.opacity(themed ? 0.60 : 0.45)
+        let barHeight: CGFloat = 2.5
+        let paneBottom: CGFloat = basalHeight + mainHeight
+        ZStack(alignment: .topLeading) {
+            ForEach(sleepBands, id: \.item.id) { band in
+                let x0: CGFloat = CGFloat(band.startFraction) * viewportWidth
+                let width: CGFloat = max(CGFloat(band.endFraction - band.startFraction) * viewportWidth, 1)
+                let middle: CGFloat = x0 + width / 2
+                let strength: Double = sleepStrength(band.item.kind)
+                Rectangle()
+                    .fill(wash)
+                    .frame(width: width, height: mainHeight)
+                    .position(x: middle, y: basalHeight + mainHeight / 2)
+                    .opacity(strength)
+                Rectangle()
+                    .fill(bar)
+                    .frame(width: width, height: barHeight)
+                    .position(x: middle, y: paneBottom - barHeight / 2)
+                    .opacity(strength)
+            }
+        }
+    }
+
+    /// The chip text and glyph in the look of the other chips.
+    @ViewBuilder private func sleepChip(_ text: String, glyph: String, themed: Bool) -> some View {
+        if themed {
+            HStack(spacing: 3) {
+                Image(systemName: glyph)
+                    .font(.system(size: 9, weight: .bold))
+                Text(verbatim: text)
+                    .font(.system(size: 9, weight: .bold).width(.expanded))
+            }
+            .foregroundStyle(OffworldLive.background)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(OffworldLiveCutShape(cut: 4).fill(sleepTint))
+        } else {
+            HStack(spacing: 3) {
+                Image(systemName: glyph)
+                    .font(.caption2.weight(.semibold))
+                Text(verbatim: text)
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(Color.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color(.systemBackground).opacity(0.75)))
+        }
+    }
+
+    /// Shown only while the scrubbed time is inside a sleep period: "Sleep 5 h 21 min · 11:42 pm-6:10 am".
+    /// It sits one row above the coffee chip's row, near the bottom of the glucose pane.
+    @ViewBuilder private var sleepChipOverlay: some View {
+        if let selection, let band = sleepBands.first(where: { $0.item.start <= selection && selection <= $0.item.end }) {
+            let themed = OffworldTheme.isEnabled
+            let text: String = SleepMarkers.detail(band.item)
+            let width: Double = Double(text.count) * (themed ? 6.4 : 5.6) + 28
+            let center: Double = SleepMarkers.chipCenter(band, width: width, chartWidth: Double(viewportWidth))
+            let glyph: String = band.item.kind == .inBed ? "bed.double.fill" : "moon.zzz.fill"
+            let y: CGFloat = basalHeight + mainHeight - 46
+            sleepChip(text, glyph: glyph, themed: themed)
+                .lineLimit(1)
+                .fixedSize()
+                .position(x: CGFloat(center), y: y)
         }
     }
 }

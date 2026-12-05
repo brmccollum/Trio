@@ -611,6 +611,17 @@ final class HealthKitShareReader: HealthShareReading {
         }
     }
 
+    /// Asks Health whether the sheet that covers sleep has already been answered. Shows nothing.
+    /// Used by "Sleep on chart", which never asks for access itself.
+    func sleepAccessWasRequested() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return await withCheckedContinuation { continuation in
+            healthStore.getRequestStatusForAuthorization(toShare: [], read: [HKCategoryType(.sleepAnalysis)]) { status, _ in
+                continuation.resume(returning: status == .unnecessary)
+            }
+        }
+    }
+
     /// Asks Health whether the sheet that covers heart rate has already been answered. Shows nothing.
     /// Used by the heart-rate line of "Workouts on the chart", which never asks for access itself.
     func heartRateAccessWasRequested() async -> Bool {

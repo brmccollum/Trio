@@ -130,6 +130,9 @@ actor WorkoutMarkerService {
     /// glucose reading arrived on Home, or a switch was turned on. Returns at once, never blocks the caller.
     nonisolated static func poke(force: Bool = false) {
         guard !BaysylLaunchGuard.isRunningTests, BaysylLaunchGuard.shared.isFinished else { return }
+        // Display only: "Sleep on chart" is read at the same moments, in its own task, with its own
+        // switch and the same 5-minute pace. Does nothing with its switch or Health sharing off.
+        SleepMarkerService.poke(force: force)
         #if DEBUG && targetEnvironment(simulator)
             // The made-up sample stays on screen.
             if BaysylDebug.arguments.contains("-BaysylWorkoutSample") { return }

@@ -37,7 +37,7 @@ import Testing
             brief: false, briefFolderChosen: false, spokenAlerts: false, speakLows: false,
             speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true,
             quietNotice: false, workoutMarkers: true, sensorMarkers: true, maxHeartRate: 180, maxHeartRateSource: "auto",
-            heartZones: [108, 126, 144, 162], heartZonesSource: "percent", sensorLife: true
+            heartZones: [108, 126, 144, 162], heartZonesSource: "percent", sensorLife: true, sleepMarkers: false
         ))
     }
 
@@ -51,6 +51,7 @@ import Testing
         #expect(!state.brief && !state.spokenAlerts && !state.speakLows && !state.speakLoopStopped)
         #expect(state.coffeeButton == false)
         #expect(state.workoutMarkers == false)
+        #expect(state.sleepMarkers == false)
         // Not add-ons: reported as stored.
         #expect(state.briefFolderChosen && state.respectSilentMode && state.offworldTheme)
     }
@@ -63,6 +64,54 @@ import Testing
         defaults.set(false, forKey: HealthShareDefaultsStore.enabledKey)
         let state = BaysylAddOnState.current(defaults: defaults, safeMode: false)
         #expect(!state.speakLows && !state.speakLoopStopped && !state.healthDays)
+        // "Sleep on chart" needs "Share sleep and workouts".
+        #expect(state.sleepMarkers == false)
+        defaults.set(true, forKey: HealthShareDefaultsStore.enabledKey)
+        #expect(BaysylAddOnState.current(defaults: defaults, safeMode: false).sleepMarkers == true)
+    }
+
+    @Test("Sleep on chart: reported as baysyl.sleepMarkers, in the fingerprint and in the launch report")
+    func sleepMarkersReported() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(BaysylAddOnState.reportedDefaults[BaysylAddOns.sleepMarkersKey] == true)
+
+        // A fresh install: the switch starts on, but Health sharing is off, so the effective state is off.
+        let fresh = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        #expect(fresh.sleepMarkers == false)
+        #expect(fresh.reportLine.contains("health days off, sleep markers off, brief"))
+
+        // Health sharing on: the switch's default (on) shows.
+        defaults.set(true, forKey: HealthShareDefaultsStore.enabledKey)
+        let on = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        #expect(on.sleepMarkers == true)
+        #expect(on.reportLine.contains("sleep markers on"))
+        let data = try JSONCoding.encoder.encode(snapshot(on))
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let baysyl = try #require(json["baysyl"] as? [String: Any])
+        #expect(baysyl["sleepMarkers"] as? Bool == true)
+
+        // Turned off: reported off, and the profile is sent again.
+        defaults.set(false, forKey: BaysylAddOns.sleepMarkersKey)
+        let off = BaysylAddOnState.current(defaults: defaults, safeMode: false)
+        #expect(off.sleepMarkers == false)
+        #expect(off.fingerprintForm != on.fingerprintForm)
+        #expect(snapshot(off).fingerprint != snapshot(on).fingerprint)
+        #expect(off.reportLine.contains("sleep markers off"))
+
+        // Safe mode holds it off whatever is stored.
+        defaults.set(true, forKey: BaysylAddOns.sleepMarkersKey)
+        #expect(BaysylAddOnState.current(defaults: defaults, safeMode: true).sleepMarkers == false)
+
+        // An object written before the switch existed still decodes, and its report line has no such word.
+        var old = try #require(JSONSerialization.jsonObject(with: JSONCoding.encoder.encode(on)) as? [String: Any])
+        old.removeValue(forKey: "sleepMarkers")
+        let decoded = try JSONCoding.decoder.decode(
+            BaysylAddOnState.self,
+            from: JSONSerialization.data(withJSONObject: old)
+        )
+        #expect(decoded.sleepMarkers == nil)
+        #expect(!decoded.reportLine.contains("sleep markers"))
     }
 
     @Test("Changing any reported setting changes the state and the settings fingerprint") func everyKeyCounts() throws {
@@ -130,7 +179,7 @@ import Testing
         let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
             "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton",
-            "quietNotice", "workoutMarkers", "sensorMarkers", "sensorLife"
+            "quietNotice", "workoutMarkers", "sensorMarkers", "sensorLife", "sleepMarkers"
         ]
         // Not switches: the maximum heart rate in use and where it came from.
         let numbers: Set<String> = ["maxHeartRate", "maxHeartRateSource", "heartZones", "heartZonesSource"]
@@ -230,8 +279,8 @@ import Testing
         let state = BaysylAddOnState.current(defaults: defaults, safeMode: false)
         #expect(
             state.reportLine ==
-                "widgets on, watch on, health off, health days off, brief off, brief folder none, quiet notice off, "
-                + "speech off, speak lows off, speak loop off, silent mode respected, theme off, coffee on, "
+                "widgets on, watch on, health off, health days off, sleep markers off, brief off, brief folder none, "
+                + "quiet notice off, speech off, speak lows off, speak loop off, silent mode respected, theme off, coffee on, "
                 + "sensor markers on, workout markers on"
         )
 

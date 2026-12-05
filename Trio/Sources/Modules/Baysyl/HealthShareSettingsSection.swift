@@ -11,6 +11,7 @@ struct HealthShareSettingsSection: View {
     @AppStorage(HealthShareDefaultsStore.daysEnabledKey) private var isDaysEnabled = false
 
     @AppStorage(BaysylAddOns.workoutMarkersKey) private var workoutMarkers = true
+    @AppStorage(BaysylAddOns.sleepMarkersKey) private var sleepMarkers = true
 
     /// "Maximum heart rate": 0 is Auto.
     @AppStorage(HeartZoneSettings.storedKey) private var maxHeartRate = 0
@@ -46,6 +47,13 @@ struct HealthShareSettingsSection: View {
         "Shades each Apple Health workout on the Home chart and labels it with its kind and length (read only; "
             + "nothing is sent anywhere). A workout appears once it has ended and Health has it. Uses the Health "
             + "access given to Share sleep and workouts; if that was never allowed, nothing is shown."
+
+    static let sleepMarkersTitle = "Sleep on chart"
+    static let sleepMarkersFootnote =
+        "Shades each Apple Health sleep period on the Home chart; touch and hold the chart inside one to see "
+            + "its length and times (read only; nothing more is sent anywhere). A night appears once Health "
+            + "has it, usually after you wake. Needs Share sleep and workouts to be on and allowed; otherwise "
+            + "nothing is read or shown."
 
     static let maxHeartRateTitle = "Maximum heart rate"
     static let maxHeartRatePlaceholder = "Auto"
@@ -127,6 +135,8 @@ struct HealthShareSettingsSection: View {
         }
         .task { await refresh() }
         .onChange(of: isEnabled) { _, isOn in
+            // Display only: turned off, the sleep periods the chart holds are cleared (nothing is read).
+            if !isOn { SleepMarkerService.poke(force: true) }
             guard isOn, BaysylAddOns.healthShare else { return }
             Task.detached(priority: .utility) {
                 _ = await HealthShareService.shared.enabledByUser()
@@ -152,6 +162,17 @@ struct HealthShareSettingsSection: View {
         }
         // Either way: on reads Health again, off clears what the chart holds. Never asks for access.
         .onChange(of: workoutMarkers) { _, _ in WorkoutMarkerService.poke(force: true) }
+
+        Section {
+            Toggle(isOn: $sleepMarkers) {
+                Text(verbatim: Self.sleepMarkersTitle)
+            }
+            .disabled(safeMode || !isEnabled)
+        } footer: {
+            Text(verbatim: Self.sleepMarkersFootnote)
+        }
+        // Either way: on reads Health again, off clears what the chart holds. Never asks for access.
+        .onChange(of: sleepMarkers) { _, _ in SleepMarkerService.poke(force: true) }
 
         Section {
             HStack {
