@@ -78,6 +78,7 @@ final class MacSender: ObservableObject {
     private struct Item: Sendable {
         let name: String
         let video: URL
+        var sound: URL?
         let results: Data
     }
 
@@ -93,8 +94,13 @@ final class MacSender: ObservableObject {
             var details = RaceExport.details(race)
             details["savedAs"] = name + ".mov"
             if let taps = race.tappedSplits { details["finishesAsTapped"] = taps }
+            var sound: URL?
+            if let file = race.sound, FileManager.default.fileExists(atPath: Store.soundURL(file).path) {
+                sound = Store.soundURL(file)
+                details["soundSavedAs"] = name + ".m4a"
+            }
             let results = (try? JSONSerialization.data(withJSONObject: details, options: [.prettyPrinted, .sortedKeys])) ?? Data()
-            return Item(name: name, video: Store.videoURL(file), results: results)
+            return Item(name: name, video: Store.videoURL(file), sound: sound, results: results)
         }
     }
 
@@ -138,6 +144,14 @@ final class MacSender: ObservableObject {
                     sent += 1
                 } else if answer != MacLinkWire.skip {
                     throw Problem(text: "\(macName) answered in a way this version doesn't understand.")
+                }
+                // The race sound is small enough to send in one piece.
+                if let sound = item.sound, let data = try? Data(contentsOf: sound), !data.isEmpty {
+                    try await connection.sendAll(MacLinkWire.frame(.init(name: item.name + ".m4a", size: Int64(data.count))))
+                    if try await connection.receiveExactly(1)[0] == MacLinkWire.send {
+                        try await connection.sendAll(data)
+                        _ = try await connection.receiveExactly(1)
+                    }
                 }
                 // The results file goes every time: it is small, and finishes get moved in review.
                 try await connection.sendAll(MacLinkWire.frame(.init(name: item.name + ".json", size: Int64(item.results.count))))

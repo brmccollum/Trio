@@ -38,6 +38,9 @@ struct Race: Identifiable, Codable, Equatable {
     var title: String?
     var racers: [String]?
     var heardNotes: String?
+    /// The sound of the race (file in Documents/Sounds), and the race time of its first moment.
+    var sound: String?
+    var soundStart: Double?
     /// Labs tagging: the start as a Unix time (moves with start corrections), and which clock set it.
     var startUTC: Double?
     var clockSource: String?
@@ -53,6 +56,26 @@ struct Race: Identifiable, Codable, Equatable {
 }
 
 extension Race {
+    /// Each finish with its paddler's name ("" when not named), so a name stays with its time
+    /// when finishes are moved, added or deleted.
+    var namedFinishes: [(time: Double, name: String)] {
+        splits.enumerated().map { ($0.element, nameAt($0.offset)) }
+    }
+
+    func nameAt(_ index: Int) -> String {
+        guard let names, names.indices.contains(index) else { return "" }
+        return names[index]
+    }
+
+    /// Stores finishes in time order. Returns where the finish at `index` (before sorting) ended up.
+    @discardableResult
+    mutating func setFinishes(_ finishes: [(time: Double, name: String)], placeOf index: Int?) -> Int? {
+        let order = finishes.indices.sorted { finishes[$0].time < finishes[$1].time }
+        splits = order.map { finishes[$0].time }
+        if names != nil || finishes.contains(where: { !$0.name.isEmpty }) { names = order.map { finishes[$0].name } }
+        return index.flatMap { order.firstIndex(of: $0) }
+    }
+
     /// The name to list a race by: its spoken title if it has one, then when it started.
     var label: String {
         let when = startedAt.formatted(date: .abbreviated, time: .shortened)
@@ -211,6 +234,7 @@ final class RaceTimer: ObservableObject {
             startTime = start
             race.splits = race.splits.map { $0 + shift }
             race.goSoundStart = race.goSoundStart.map { $0 + shift }
+            race.soundStart = race.soundStart.map { $0 + shift }
             race.startUTC = race.startUTC.map { $0 - shift }
             if heardGo {
                 race.heardGo = true
@@ -245,6 +269,7 @@ final class RaceTimer: ObservableObject {
             race.splits = race.splits.map { $0 + delta }
             race.videoStart = race.videoStart.map { $0 + delta }
             race.goSoundStart = race.goSoundStart.map { $0 + delta }
+            race.soundStart = race.soundStart.map { $0 + delta }
             race.tappedSplits = race.tappedSplits.map { taps in taps.map { $0 + delta } }
             race.startUTC = race.startUTC.map { $0 - delta }
             race.startAdjust = (race.startAdjust ?? 0) + delta
@@ -282,6 +307,7 @@ final class RaceTimer: ObservableObject {
         guard var race = current else { return }
         for i in indexes.sorted(by: >) where race.splits.indices.contains(i) {
             race.splits.remove(at: i)
+            if let names = race.names, names.indices.contains(i) { race.names?.remove(at: i) }
         }
         current = race
         save()
@@ -299,6 +325,7 @@ final class RaceTimer: ObservableObject {
         for race in history where ids.contains(race.id) {
             if let video = race.video, !remaining.contains(where: { $0.video == video }) { Store.deleteVideo(video) }
             if let sound = race.goSound { try? FileManager.default.removeItem(at: Store.soundURL(sound)) }
+            if let sound = race.sound { try? FileManager.default.removeItem(at: Store.soundURL(sound)) }
         }
         history.removeAll { ids.contains($0.id) }
         save()
@@ -381,9 +408,9 @@ final class RaceTimer: ObservableObject {
         var place: Int?
         update(raceID) { race in
             guard race.splits.indices.contains(index) else { return }
-            race.splits[index] = time
-            race.splits.sort()
-            place = race.splits.firstIndex(of: time)
+            var finishes = race.namedFinishes
+            finishes[index].time = time
+            place = race.setFinishes(finishes, placeOf: index)
         }
         return place
     }
@@ -393,9 +420,8 @@ final class RaceTimer: ObservableObject {
     func addSplit(raceID: UUID, time: Double) -> Int? {
         var place: Int?
         update(raceID) { race in
-            race.splits.append(time)
-            race.splits.sort()
-            place = race.splits.firstIndex(of: time)
+            let finishes = race.namedFinishes + [(time, "")]
+            place = race.setFinishes(finishes, placeOf: finishes.count - 1)
         }
         return place
     }
@@ -449,7 +475,30 @@ final class RaceTimer: ObservableObject {
 
     func deleteSplit(raceID: UUID, index: Int) {
         update(raceID) { race in
-            if race.splits.indices.contains(index) { race.splits.remove(at: index) }
+            guard race.splits.indices.contains(index) else { return }
+            var finishes = race.namedFinishes
+            finishes.remove(at: index)
+            race.setFinishes(finishes, placeOf: nil)
+        }
+    }
+
+    /// Puts a paddler's name on one finish (empty clears it). A name can only be on one finish.
+    func setName(raceID: UUID, index: Int, name: String) {
+        update(raceID) { race in
+            guard race.splits.indices.contains(index) else { return }
+            var finishes = race.namedFinishes
+            if !name.isEmpty {
+                for i in finishes.indices where finishes[i].name == name { finishes[i].name = "" }
+            }
+            finishes[index].name = name
+            race.names = finishes.map(\.name)
+        }
+    }
+
+    func attachSound(raceID: UUID, file: String, startedAt: Double) {
+        update(raceID) { race in
+            race.sound = file
+            race.soundStart = current?.id == raceID ? startedAt - startTime : nil
         }
     }
 

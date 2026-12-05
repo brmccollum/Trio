@@ -11,6 +11,10 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 
 **If the app closes mid-race** (a crash, a swipe away, even the phone restarting), open it again: the race picks up where it left off, with the clock running from the real start and every finish so far still there. The multi-race board does the same. A video being filmed at that moment is lost; filming starts again when the app reopens in Video mode. A race left more than 6 hours is not picked up.
 
+**Race sound:** every race also records its sound, from START to STOP, as its own small file (not on the multi-race board yet). Videos and clips you save or share stay silent. Open the race in History to play or share the sound; it also goes to your Mac with the video. Turn it off in History > Video storage.
+
+**Names in video review:** with names in your Roster (or heard by voice notes), a row of names shows above the finishes in video review. Tap a name to put it on the chosen finish; it moves on to the next finish. A name stays with its time when you move a finish. Tap the green name again to clear it.
+
 Swipe a split left to delete a stray tap. Races in History can be shared as text or deleted.
 
 ## Video mode

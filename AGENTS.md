@@ -66,6 +66,11 @@ Build 26: a running race survives the app closing (`LiveStamp` + `liveRace` / `l
 `RaceTimer.init` and `HeatBoard.init`; checked in the simulator across kill and relaunch). The partial video is still
 lost on a crash; `movieFragmentInterval` on the writer would fix that but needs a real phone to check the cut.
 
+Build 27: race sound (`RaceSound.swift`, AVAudioRecorder to `Documents/Sounds/<id>-race.m4a`, `Race.sound/soundStart`;
+kept apart from the video so exports stay silent, which Bryan asked for), sent to the Mac as `.m4a`; names row in video
+review (`RaceTimer.setName`, names now move with their times via `Race.setFinishes`). Untested on a phone: the
+recorder running alongside GoListener's audio engine.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

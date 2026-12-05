@@ -200,6 +200,7 @@ struct VideoReviewView: View {
     @AppStorage("clipSlowdown") private var clipSlowdown = 4.0
     @AppStorage("labsOn") private var labsOn = false
     @AppStorage("labsTagging") private var labsTagging = false
+    @AppStorage("roster") private var rosterStored = ""
 
     private struct SharedClip: Identifiable {
         let id = UUID()
@@ -519,6 +520,7 @@ struct VideoReviewView: View {
                 }
             }
             tapNote(race)
+            nameRow(race)
             finishChips(race)
         }
         .disabled(scrubber.frames.isEmpty)
@@ -591,6 +593,44 @@ struct VideoReviewView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    /// Names to put on the chosen finish: the ones heard during the race first, then the rest of the
+    /// roster. One tap names the finish and moves on to the next one without a name.
+    @ViewBuilder
+    private func nameRow(_ race: Race) -> some View {
+        let heard = race.racers ?? []
+        let all = heard + Roster.names(rosterStored).filter { !heard.contains($0) }
+        if let selected, race.splits.indices.contains(selected), !all.isEmpty {
+            let used = Set(race.names ?? [])
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Text("#\(selected + 1) is")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(.gray)
+                    ForEach(all.filter { !used.contains($0) || $0 == race.nameAt(selected) }, id: \.self) { name in
+                        let mine = race.nameAt(selected) == name
+                        Button {
+                            timer.setName(raceID: raceID, index: selected, name: mine ? "" : name)
+                            guard !mine, let now = timer.race(id: raceID) else { return }
+                            // On to the next finish without a name.
+                            if let next = now.splits.indices.first(where: { $0 > selected && now.nameAt($0).isEmpty }) {
+                                self.selected = next
+                                scrubber.show(raceTime: now.splits[next])
+                            }
+                        } label: {
+                            Text(name)
+                                .font(.footnote.weight(.bold))
+                                .foregroundColor(mine ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .frame(height: 32)
+                                .background(mine ? Color.green : (heard.contains(name) ? Color.blue.opacity(0.6) : Color.white.opacity(0.14)))
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// For the chosen finish: how far the tap was from where the finish is now, and your usual miss
     /// across every race, with a jump to where that says this finish probably is. Changes no times.
     @ViewBuilder
@@ -648,7 +688,7 @@ struct VideoReviewView: View {
                         selected = index
                         scrubber.show(raceTime: time)
                     } label: {
-                        Text("\(index + 1)  \(formatTime(time))")
+                        Text("\(index + 1)  \(formatTime(time))" + (race.nameAt(index).isEmpty ? "" : "  \(race.nameAt(index))"))
                             .font(.system(size: 17, weight: .bold, design: .monospaced))
                             .foregroundColor(selected == index ? .black : .white)
                             .padding(.horizontal, 12)

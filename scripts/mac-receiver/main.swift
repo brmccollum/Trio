@@ -57,7 +57,7 @@ func safeName(_ name: String) -> String? {
     let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
     guard !name.isEmpty, name.count < 120, !name.hasPrefix("."),
           name.unicodeScalars.allSatisfy(allowed.contains),
-          name.hasSuffix(".mov") || name.hasSuffix(".json") else { return nil }
+          name.hasSuffix(".mov") || name.hasSuffix(".json") || name.hasSuffix(".m4a") else { return nil }
     return name
 }
 
@@ -72,7 +72,7 @@ func serve(_ connection: NWConnection) async {
             let target = folder.appendingPathComponent(name)
             let existing = (try? FileManager.default.attributesOfItem(atPath: target.path)[.size] as? Int64) ?? nil
             // Results files are small and can change (a finish moved); videos are the same if the size is.
-            if name.hasSuffix(".mov"), existing == header.size {
+            if name.hasSuffix(".mov") || name.hasSuffix(".m4a"), existing == header.size {
                 try await connection.sendAll(Data([MacLinkWire.skip]))
                 continue
             }

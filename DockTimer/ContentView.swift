@@ -38,6 +38,9 @@ struct ContentView: View {
     @AppStorage("labsVoiceNotes") private var labsVoiceNotes = false
     @AppStorage("roster") private var rosterStored = ""
     @StateObject private var notes = VoiceNoteTaker()
+    /// Each race's sound is kept as its own file (History > Video storage).
+    @AppStorage("recordSound") private var recordSound = true
+    @State private var sound = RaceSound()
     /// Labs: listen during the race for its title and who is in it.
     private var voiceNotes: Bool { labsOn && labsVoiceNotes }
     /// A race is on the water (either screen), so voice notes should be listening.
@@ -122,6 +125,7 @@ struct ContentView: View {
             listener.onGo = { onset, estimated in heardGo(at: onset, estimated: estimated) }
             listener.onWords = { words, stretch in heardWords(words, stretch: stretch) }
             updateListening()
+            updateSound()
             updateTagging()
             MacSender.shared.sync(timer.history)
         }
@@ -134,7 +138,10 @@ struct ContentView: View {
             updateListening()
         }
         .onChange(of: labsTagging) { _ in updateTagging() }
-        .onChange(of: timer.phase) { _ in updateListening() }
+        .onChange(of: timer.phase) { _ in
+            updateListening()
+            updateSound()
+        }
         // Labs: videos go to the paired Mac by themselves, but never start a send mid-race.
         .onChange(of: timer.history) { races in
             if timer.phase != .running, board.heats.isEmpty { MacSender.shared.sync(races) }
@@ -366,6 +373,17 @@ struct ContentView: View {
                 timer.setVoiceNotes(raceID: race.id, title: notes.found.title, racers: notes.found.racers,
                                     heard: notes.heard)
             }
+        }
+    }
+
+    /// Records the sound of the race from START to STOP.
+    private func updateSound() {
+        guard recordSound, !multiRace, timer.phase == .running, let race = timer.current else {
+            sound.stop()
+            return
+        }
+        sound.start(raceID: race.id) { file, startedAt in
+            timer.attachSound(raceID: race.id, file: file, startedAt: startedAt)
         }
     }
 

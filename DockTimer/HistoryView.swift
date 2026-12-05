@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct HistoryView: View {
@@ -96,6 +97,7 @@ struct HistoryView: View {
 struct VideoStorageView: View {
     @ObservedObject var timer: RaceTimer
     @AppStorage("trimVideo") private var trimVideo = true
+    @AppStorage("recordSound") private var recordSound = true
     @State private var sizes: [String: Int64] = [:]
     @State private var total: Int64 = 0
     @State private var working: String?
@@ -161,6 +163,11 @@ struct VideoStorageView: View {
                 Text("On: after STOP, a race video keeps from 2.5 s before the first finish to 2.5 s after the last. A race stopped with no finishes keeps its whole video. Off: the whole race is kept.")
             }
             Section {
+                Toggle("Record sound with each race", isOn: $recordSound)
+            } footer: {
+                Text("The sound of the whole race is kept as its own small file. Videos and clips you save or share stay silent. Play or share the sound from the race in History. Asks for the microphone the first time.")
+            }
+            Section {
                 Button {
                     confirmAll = true
                 } label: {
@@ -218,6 +225,39 @@ struct VideoStorageView: View {
     }
 }
 
+/// Play or share the sound recorded with a race.
+struct RaceSoundRow: View {
+    let url: URL
+    @State private var player: AVAudioPlayer?
+    @State private var playing = false
+
+    var body: some View {
+        HStack {
+            Button {
+                if playing {
+                    player?.stop()
+                    playing = false
+                } else {
+                    try? AVAudioSession.sharedInstance().setCategory(.playback)
+                    try? AVAudioSession.sharedInstance().setActive(true)
+                    if player == nil { player = try? AVAudioPlayer(contentsOf: url) }
+                    player?.currentTime = 0
+                    playing = player?.play() ?? false
+                }
+            } label: {
+                Label(playing ? "Stop the race sound" : "Play the race sound",
+                      systemImage: playing ? "stop.fill" : "speaker.wave.2.fill")
+                    .font(.footnote.weight(.semibold))
+            }
+            .buttonStyle(.borderless)
+            Spacer()
+            ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                .buttonStyle(.borderless)
+        }
+        .onDisappear { player?.stop() }
+    }
+}
+
 struct RaceDetailView: View {
     @ObservedObject var timer: RaceTimer
     let raceID: UUID
@@ -252,6 +292,13 @@ struct RaceDetailView: View {
                 adjusting = true
             } label: {
                 Label(race.goSound != nil ? "Hear & adjust start…" : "Adjust start…", systemImage: "clock.arrow.circlepath")
+                    .font(.footnote.weight(.semibold))
+            }
+            if let file = race.sound, FileManager.default.fileExists(atPath: Store.soundURL(file).path) {
+                RaceSoundRow(url: Store.soundURL(file))
+            }
+            if let racers = race.racers, !racers.isEmpty {
+                Label("In this race: " + racers.joined(separator: ", "), systemImage: "mic.fill")
                     .font(.footnote.weight(.semibold))
             }
             if let course = race.course {

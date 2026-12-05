@@ -123,6 +123,7 @@ enum RaceExport {
                 return finish
             },
         ]
+        if let start = race.soundStart { out["soundStartsAtRaceSeconds"] = (start * 1000).rounded() / 1000 }
         if let title = race.title { out["title"] = title }
         if let racers = race.racers { out["racers"] = racers }
         if let heard = race.heardNotes { out["heard"] = heard }

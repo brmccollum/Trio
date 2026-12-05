@@ -20,6 +20,7 @@
 		D0C00000000000000000003A /* VideoTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000002F /* VideoTrim.swift */; };
 		D0C00000000000000000003C /* MacLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000003B /* MacLink.swift */; };
 		D0C00000000000000000003E /* MacLinkWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000003D /* MacLinkWire.swift */; };
+		D0C000000000000000000036 /* RaceSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000035 /* RaceSound.swift */; };
 		D0C000000000000000000034 /* VoiceNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000033 /* VoiceNotes.swift */; };
 		D0C00000000000000000002A /* CourseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000029 /* CourseView.swift */; };
 		D0C000000000000000000028 /* StartCam.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000027 /* StartCam.swift */; };
@@ -49,6 +50,7 @@
 		D0C00000000000000000002F /* VideoTrim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTrim.swift; sourceTree = "<group>"; };
 		D0C00000000000000000003B /* MacLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLink.swift; sourceTree = "<group>"; };
 		D0C00000000000000000003D /* MacLinkWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLinkWire.swift; sourceTree = "<group>"; };
+		D0C000000000000000000035 /* RaceSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceSound.swift; sourceTree = "<group>"; };
 		D0C000000000000000000033 /* VoiceNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNotes.swift; sourceTree = "<group>"; };
 		D0C00000000000000000003F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D0C000000000000000000029 /* CourseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseView.swift; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				D0C000000000000000000029 /* CourseView.swift */,
 				D0C00000000000000000003B /* MacLink.swift */,
 				D0C00000000000000000003D /* MacLinkWire.swift */,
+				D0C000000000000000000035 /* RaceSound.swift */,
 				D0C000000000000000000033 /* VoiceNotes.swift */,
 				D0C00000000000000000003F /* Info.plist */,
 				D0C00000000000000000002F /* VideoTrim.swift */,
@@ -219,6 +222,7 @@
 				D0C00000000000000000002A /* CourseView.swift in Sources */,
 				D0C00000000000000000003C /* MacLink.swift in Sources */,
 				D0C00000000000000000003E /* MacLinkWire.swift in Sources */,
+				D0C000000000000000000036 /* RaceSound.swift in Sources */,
 				D0C000000000000000000034 /* VoiceNotes.swift in Sources */,
 				D0C00000000000000000003A /* VideoTrim.swift in Sources */,
 			);
@@ -270,7 +274,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films race finishes, and the Labs course camera shows virtual lines and buoys.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save slow-motion clips of finishes to your Photos.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Labs uses GPS to tag races, measure distance, and show virtual course marks.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen for Go hears the starter say go on your radio and starts the clock at that instant.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Records the sound of each race as its own file, and Listen for Go hears the starter say go on your radio.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Listen for Go recognises the word go on your radio. Recognition stays on the phone where supported.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -302,7 +306,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Video mode films race finishes, and the Labs course camera shows virtual lines and buoys.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save slow-motion clips of finishes to your Photos.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Labs uses GPS to tag races, measure distance, and show virtual course marks.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Listen for Go hears the starter say go on your radio and starts the clock at that instant.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Records the sound of each race as its own file, and Listen for Go hears the starter say go on your radio.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Listen for Go recognises the word go on your radio. Recognition stays on the phone where supported.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
