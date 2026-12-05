@@ -11,6 +11,8 @@ enum VoiceNotes {
 
     /// Words that take the next name back out ("scratch Ava").
     private static let removers: Set<String> = ["scratch", "scratched", "scratching", "remove", "minus", "without"]
+    /// Words that put the next word in the race as a name even if it is not on the roster ("add Marcus").
+    private static let adders: Set<String> = ["add", "adding", "plus"]
     private static let titles = ["race": "Race", "heat": "Heat"]
     private static let small = ["one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
                                 "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
@@ -25,7 +27,7 @@ enum VoiceNotes {
 
     /// Names for the recogniser to expect.
     static func phrases(roster: [String]) -> [String] {
-        var all = ["race", "heat", "scratch"]
+        var all = ["race", "heat", "scratch", "add"]
         for name in roster {
             all.append(name)
             if let first = words(name).first, first != name.lowercased() { all.append(first.capitalized) }
@@ -59,6 +61,28 @@ enum VoiceNotes {
                let entry = names.first(where: { $0.words[0] == heard[i] }), firstWordCount[heard[i]] == 1 {
                 match = (entry.name, 1)
             }
+            // The phone often spells a name its own way ("Declan" for Declyn): take a near miss.
+            if match == nil,
+               let entry = names.first(where: { firstWordCount[$0.words[0]] == 1 && soundsLike(heard[i], $0.words[0]) }) {
+                match = (entry.name, 1)
+            }
+            // "scratch Marcus" for someone added by voice who is not on the roster.
+            if match == nil, removers.contains(heard[i]), i + 1 < heard.count,
+               found.racers.contains(heard[i + 1].capitalized), !roster.contains(heard[i + 1].capitalized) {
+                found.racers.removeAll { $0 == heard[i + 1].capitalized }
+                i += 2
+                continue
+            }
+            // "add Marcus": someone who is not on the roster.
+            if match == nil, adders.contains(heard[i]), i + 1 < heard.count, heard[i + 1].count > 1,
+               Int(heard[i + 1]) == nil,
+               !names.contains(where: { $0.words[0] == heard[i + 1] || soundsLike(heard[i + 1], $0.words[0]) }) {
+                let name = heard[i + 1].capitalized
+                found.racers.removeAll { $0 == name }
+                found.racers.append(name)
+                i += 2
+                continue
+            }
             if let match {
                 found.racers.removeAll { $0 == match.name }
                 if !(i > 0 && removers.contains(heard[i - 1])) { found.racers.append(match.name) }
@@ -68,6 +92,40 @@ enum VoiceNotes {
             }
         }
         return found
+    }
+
+    /// True when a heard word is probably this name spelled differently: 5 letters or more, the same
+    /// consonant sounds in the same order, and one letter apart (two if they are the same length).
+    static func soundsLike(_ heard: String, _ name: String) -> Bool {
+        guard heard != name, heard.count >= 5, name.count >= 5, abs(heard.count - name.count) <= 2 else { return false }
+        let a = skeleton(heard), b = skeleton(name)
+        let apart = distance(Array(heard), Array(name))
+        return a.count >= 3 && a == b && (apart <= 1 || (apart == 2 && heard.count == name.count))
+    }
+
+    /// The consonant sounds of a word: "lochlyn" and "lachlan" both give "lkln".
+    private static func skeleton(_ word: String) -> String {
+        var text = word
+        for (from, to) in [("ch", "k"), ("ck", "k"), ("ph", "f"), ("c", "k"), ("q", "k"), ("z", "s")] {
+            text = text.replacingOccurrences(of: from, with: to)
+        }
+        var out = ""
+        for letter in text where !"aeiouyh".contains(letter) && out.last != letter { out.append(letter) }
+        return out
+    }
+
+    private static func distance(_ a: [Character], _ b: [Character]) -> Int {
+        var row = Array(0...b.count)
+        for i in 1...max(a.count, 1) where i <= a.count {
+            var previous = row[0]
+            row[0] = i
+            for j in 1...max(b.count, 1) where j <= b.count {
+                let current = row[j]
+                row[j] = min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] == b[j - 1] ? 0 : 1))
+                previous = current
+            }
+        }
+        return row[b.count]
     }
 
     /// A number from 1 to 999 beginning at `index`, as digits ("3") or words ("twenty one"),

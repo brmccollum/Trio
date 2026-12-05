@@ -80,10 +80,15 @@ struct LabsView: View {
         }
         Section {
             Toggle("Voice notes during a race", isOn: $labsVoiceNotes)
+            NavigationLink {
+                VoiceNotesHelp(heard: nil)
+            } label: {
+                Label("How to talk to it", systemImage: "questionmark.bubble")
+            }
         } header: {
             Text("Voice notes")
         } footer: {
-            Text("While a race is running the phone listens to you. Say \"race three\" (or \"heat three\") to title the race. Say names from your roster to list who is in it; a first name is enough unless two paddlers share it. Say \"scratch\" then a name to take one back out. Names are listed as in the race, not as the finish order. Asks for the microphone and speech recognition the first time. With several races at once, what you say goes to the newest race.")
+            Text("While a race is running the phone listens to you. Say \"race three\" (or \"heat three\") to title the race. Say names from your roster to list who is in it; a first name is enough unless two paddlers share it. Say \"add\" then a name for someone not on the roster, and \"scratch\" then a name to take one back out. Names are listed as in the race, not as the finish order. Asks for the microphone and speech recognition the first time. With several races at once, what you say goes to the newest race.")
         }
     }
 }
@@ -367,6 +372,59 @@ struct RosterView: View {
         if !names.contains(name) { names.append(name) }
         stored = names.joined(separator: "\n")
         newName = ""
+    }
+}
+
+/// What to say for voice notes, with your own roster names as the examples.
+struct VoiceNotesHelp: View {
+    /// What the phone heard in the race on screen, if there is one.
+    let heard: String?
+    @AppStorage("roster") private var stored = ""
+
+    var body: some View {
+        let roster = Roster.names(stored)
+        let one = roster.first.flatMap { VoiceNotes.words($0).first?.capitalized } ?? "Ava"
+        let two = roster.dropFirst().first.flatMap { VoiceNotes.words($0).first?.capitalized } ?? "Ben"
+        List {
+            Section {
+                row("\"Race three\"", "Titles the race Race 3. \"Heat two\" works the same way.")
+                row("\"\(one)\"", "Puts \(one) in the race. Only names on your roster count; a first name is enough unless two paddlers share it, then say the whole name.")
+                row("\"Add Marcus\"", "Puts in someone who is not on your roster.")
+                row("\"Scratch \(one)\"", "Takes \(one) back out.")
+            } header: {
+                Text("What to say")
+            } footer: {
+                Text("Start the race first, then talk normally with the phone near you. All in one go works: \"Race three. \(one), \(two). Add Marcus.\" The title and names show beside the microphone under the clock within a second or two. Everything else you say is ignored.")
+            }
+            Section {
+                if roster.isEmpty {
+                    Text("Your roster is empty, so no names can be picked up yet (except with \"add\").")
+                        .foregroundColor(.orange)
+                } else {
+                    Text(roster.joined(separator: ", ")).font(.subheadline)
+                }
+                NavigationLink("Edit the roster") { RosterView() }
+            } header: {
+                Text("Names it listens for (\(roster.count))")
+            } footer: {
+                Text("The phone sometimes spells a name its own way. Close spellings are matched (Declan for Declyn). If one never matches, look at what it wrote below and add that spelling to the roster too.")
+            }
+            if let heard {
+                Section("What it heard this race") {
+                    Text(heard.isEmpty ? "Nothing yet." : heard).font(.subheadline)
+                }
+            }
+        }
+        .navigationTitle("Voice notes")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ say: String, _ does: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(say).font(.headline)
+            Text(does).font(.subheadline).foregroundColor(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }
 

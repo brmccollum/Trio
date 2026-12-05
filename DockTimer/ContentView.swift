@@ -41,6 +41,7 @@ struct ContentView: View {
     /// Each race's sound is kept as its own file (History > Video storage).
     @AppStorage("recordSound") private var recordSound = true
     @State private var sound = RaceSound()
+    @State private var showNotesHelp = false
     /// Labs: listen during the race for its title and who is in it.
     private var voiceNotes: Bool { labsOn && labsVoiceNotes }
     /// A race is on the water (either screen), so voice notes should be listening.
@@ -354,7 +355,10 @@ struct ContentView: View {
         case (.noPermission, _): waiting = "Voice notes: allow Microphone and Speech in Settings"
         case (.failed(let why), _): waiting = "Voice notes: \(why)"
         case (_, .idle): waiting = "Voice notes on: listens once the race starts"
-        case (.listening, .running): waiting = "Listening: say \"race three\" or a paddler's name"
+        case (.listening, .running):
+            waiting = Roster.names(rosterStored).isEmpty
+                ? "Listening. Roster is empty: say \"add\" then a name. Tap for help."
+                : "Listening: say \"race three\" or a paddler's name. Tap for help."
         case (_, .running): waiting = "Voice notes: starting the microphone…"
         case (_, .stopped): waiting = "No voice notes heard"
         }
@@ -368,6 +372,11 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { showNotesHelp = true }
+        .sheet(isPresented: $showNotesHelp) {
+            NavigationStack { VoiceNotesHelp(heard: race?.heardNotes ?? "") }
+        }
     }
 
     private func heardWords(_ words: [String], stretch: Int) {

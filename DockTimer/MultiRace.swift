@@ -141,6 +141,7 @@ struct MultiRaceBoard: View {
     @State private var filming: [(id: UUID, start: Double)] = []
     @AppStorage("trimVideo") private var trimVideo = true
     @AppStorage("labsMultiRace") private var labsMultiRace = true
+    @State private var showNotesHelp = false
 
     private static let tints: [Color] = [.orange, .cyan, .purple, .green]
 
@@ -208,6 +209,11 @@ struct MultiRaceBoard: View {
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { showNotesHelp = true }
+                    .sheet(isPresented: $showNotesHelp) {
+                        NavigationStack { VoiceNotesHelp(heard: board.heats.last?.race.heardNotes ?? "") }
+                    }
             }
             let count = board.heats.count
             if !link.peerLinked, (1..<HeatBoard.maxHeats).contains(count) {
