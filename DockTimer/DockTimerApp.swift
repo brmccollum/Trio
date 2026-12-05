@@ -6,6 +6,11 @@ struct DockTimerApp: App {
     /// The Mac just paired with (Labs: send videos to my Mac).
     @State private var pairedWith: String?
 
+    init() {
+        // Ready for the Apple Watch tap pad even when the phone app is woken in the background.
+        WatchLink.shared.activate()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

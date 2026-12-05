@@ -128,6 +128,8 @@ struct ContentView: View {
             updateListening()
             updateSound()
             updateTagging()
+            WatchLink.shared.handler = { event in watchEvent(event) }
+            pushWatch()
             MacSender.shared.sync(timer.history)
         }
         .onChange(of: listenForGo) { _ in updateListening() }
@@ -142,7 +144,9 @@ struct ContentView: View {
         .onChange(of: timer.phase) { _ in
             updateListening()
             updateSound()
+            pushWatch()
         }
+        .onChange(of: timer.current?.splits.count) { _ in pushWatch() }
         // Labs: videos go to the paired Mac by themselves, but never start a send mid-race.
         .onChange(of: timer.history) { races in
             if timer.phase != .running, board.heats.isEmpty { MacSender.shared.sync(races) }
@@ -477,8 +481,35 @@ struct ContentView: View {
         }
     }
 
-    private func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false) {
-        let began = timer.remoteStart(at: start, heardGo: heardGo, estimated: estimated)
+    /// START, a finish or STOP from the Apple Watch tap pad.
+    private func watchEvent(_ event: WatchLink.Event) {
+        guard !multiRace else { return }
+        switch event {
+        case .start(let time):
+            if timer.phase == .stopped { resetRace() }
+            if timer.phase == .idle { remoteStart(at: time, linked: false) }
+        case .finish(let time):
+            timer.finish(at: time)
+        case .stop:
+            if timer.phase == .running { stopRace() }
+        }
+    }
+
+    /// Shows the watch where the race stands.
+    private func pushWatch() {
+        let phase: String
+        switch timer.phase {
+        case .idle: phase = "idle"
+        case .running: phase = "running"
+        case .stopped: phase = "stopped"
+        }
+        WatchLink.shared.push(phase: phase,
+                              startWall: timer.phase == .running ? Date().timeIntervalSince1970 - timer.elapsed() : nil,
+                              count: timer.current?.splits.count ?? 0)
+    }
+
+    private func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false, linked: Bool = true) {
+        let began = timer.remoteStart(at: start, heardGo: heardGo, estimated: estimated, linked: linked)
         guard began else { return }
         let tags = tagStart()
         // Labs: the starter phone's position marks the start line, for the course length.

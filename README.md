@@ -21,6 +21,16 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 
 Swipe a split left to delete a stray tap. Races in History can be shared as text or deleted.
 
+## Apple Watch tap pad
+
+Dock Timer on your Apple Watch is a tap pad for the phone. It installs with the iPhone app (if it doesn't show up, open the Watch app on the iPhone and install Dock Timer under Available Apps).
+
+1. Open Dock Timer on the watch. The whole screen is a green **START** pad: touch it on "go".
+2. The pad turns orange: touch it once per boat. The watch taps your wrist each time.
+3. Swipe left for **STOP**.
+
+The race is kept on the phone, in History, like any other. Each touch is timed on the watch the moment your finger lands and sent to the phone as a clock time, so a slow connection doesn't change the times. If the phone is out of reach, the taps are kept and sent when it is back. With the phone in Video mode and Dock Timer open on it, a START from the watch starts the filming. A race started on the phone shows on the watch too, so you can start on one and tap on the other. One race at a time for now (not the multi-race board). Keep Dock Timer on the watch face you are looking at: if the watch goes back to the clock, raise your wrist and open it again.
+
 ## Video mode
 
 Flip the switch at the top from **Stopwatch** to **Video**. You can switch either way in the middle of a race: filming carries on behind the stopwatch, and a race started on the stopwatch is filmed from the moment you switch to Video. The camera fills the screen and the tap pad becomes see-through glass over it. Aim the camera straight down the finish line, then drag the two ends of the thin neon line onto your finish marks. The line stays put between races and is saved with each race's video.

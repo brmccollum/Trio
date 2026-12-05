@@ -221,16 +221,24 @@ final class RaceTimer: ObservableObject {
         }
     }
 
+    /// A finish timed somewhere else (the Apple Watch), already on this phone's continuous clock.
+    func finish(at t: Double) {
+        guard phase == .running, t - startTime >= Self.startGuard else { return }
+        current?.splits.append(t - startTime)
+        current?.splits.sort()
+        save()
+    }
+
     /// A start from the starter phone, or from hearing "go" on the radio, already on this phone's
     /// continuous clock. Returns true if it began a new race (so video mode should start filming).
     @discardableResult
-    func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false) -> Bool {
+    func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false, linked: Bool = true) -> Bool {
         switch phase {
         case .idle:
             startTime = start
             tapStart = nil
             current = Race(startedAt: Date().addingTimeInterval(start - Clock.continuous()), splits: [],
-                           linkedStart: heardGo ? nil : true, heardGo: heardGo ? true : nil,
+                           linkedStart: heardGo || !linked ? nil : true, heardGo: heardGo ? true : nil,
                            goEstimated: estimated ? true : nil)
             phase = .running
             recovered = false

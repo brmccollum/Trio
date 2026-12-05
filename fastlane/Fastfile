@@ -13,6 +13,8 @@ FASTLANE_KEY = ENV["FASTLANE_KEY"]
 ENV["FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT"] = "120"
 
 BUNDLE_ID = "com.#{TEAMID}.docktimer"
+# The Apple Watch tap pad, carried inside the iPhone app.
+WATCH_ID = "#{BUNDLE_ID}.watchkitapp"
 PROJECT = "#{GITHUB_WORKSPACE}/DockTimer.xcodeproj"
 
 def connect_api_key
@@ -37,6 +39,11 @@ platform :ios do
       identifier: BUNDLE_ID,
       platform: "IOS"
     )
+    Spaceship::ConnectAPI::BundleId.find(WATCH_ID) || Spaceship::ConnectAPI::BundleId.create(
+      name: "Dock Timer Watch",
+      identifier: WATCH_ID,
+      platform: "IOS"
+    )
   end
 
   desc "Create the provisioning profile"
@@ -48,7 +55,7 @@ platform :ios do
       type: "appstore",
       force: false,
       git_basic_authorization: match_auth,
-      app_identifier: [BUNDLE_ID]
+      app_identifier: [BUNDLE_ID, WATCH_ID]
     )
   end
 
@@ -66,7 +73,7 @@ platform :ios do
     match(
       type: "appstore",
       git_basic_authorization: match_auth,
-      app_identifier: [BUNDLE_ID]
+      app_identifier: [BUNDLE_ID, WATCH_ID]
     )
 
     mapping = Actions.lane_context[
@@ -83,6 +90,16 @@ platform :ios do
       targets: ["DockTimer"]
     )
 
+    update_code_signing_settings(
+      path: PROJECT,
+      use_automatic_signing: false,
+      team_id: "#{TEAMID}",
+      bundle_identifier: WATCH_ID,
+      profile_name: mapping[WATCH_ID],
+      code_sign_identity: "iPhone Distribution",
+      targets: ["DockTimerWatch"]
+    )
+
     gym(
       project: PROJECT,
       scheme: "DockTimer",
@@ -90,7 +107,8 @@ platform :ios do
       output_name: "DockTimer.ipa",
       configuration: "Release",
       destination: 'generic/platform=iOS',
-      xcargs: "CURRENT_PROJECT_VERSION=#{build_number}",
+      # IOS_BUNDLE_ID tells the watch app which iPhone app it belongs to.
+      xcargs: "CURRENT_PROJECT_VERSION=#{build_number} IOS_BUNDLE_ID=#{BUNDLE_ID}",
       buildlog_path: 'buildlog'
     )
   end

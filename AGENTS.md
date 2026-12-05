@@ -71,6 +71,12 @@ kept apart from the video so exports stay silent, which Bryan asked for), sent t
 review (`RaceTimer.setName`, names now move with their times via `Race.setFinishes`). Untested on a phone: the
 recorder running alongside GoListener's audio engine.
 
+Build 31: Apple Watch tap pad. Target `DockTimerWatch` (single-target watchOS app, sources in `DockTimerWatch/`,
+embedded in the iPhone app; project IDs `D0C0000000000000000A....`). `WatchRace` stamps touches and sends them over
+WatchConnectivity as phone-clock times (offset measured by ping round trips); `DockTimer/WatchLink.swift` receives and
+`ContentView.watchEvent` applies them. The fastlane lanes register and sign `<bundle>.watchkitapp` and pass
+`IOS_BUNDLE_ID` so the watch knows its companion. Seen only in simulators, never on a real watch or paired.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 
