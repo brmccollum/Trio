@@ -14,6 +14,9 @@ final class WatchRace: NSObject, ObservableObject {
     @Published private(set) var start = Date()
     @Published private(set) var finishes = 0
     @Published private(set) var lastSplit: Double?
+    /// Every finish time so far, fastest first, and the names the phone has for them.
+    @Published private(set) var splits: [Double] = []
+    @Published private(set) var names: [String] = []
     @Published private(set) var stoppedAt: Double = 0
     @Published private(set) var phoneReachable = false
 
@@ -38,6 +41,8 @@ final class WatchRace: NSObject, ObservableObject {
             start = now
             finishes = 0
             lastSplit = nil
+            splits = []
+            names = []
             phase = .running
             WKInterfaceDevice.current().play(.start)
             send("start", at: now)
@@ -46,6 +51,8 @@ final class WatchRace: NSObject, ObservableObject {
             guard split >= Self.startGuard else { return }
             finishes += 1
             lastSplit = split
+            splits.append(split)
+            splits.sort()
             WKInterfaceDevice.current().play(.click)
             send("tap", at: now)
         }
@@ -103,17 +110,31 @@ final class WatchRace: NSObject, ObservableObject {
     private func apply(_ state: [String: Any]) {
         guard let raw = state["phase"] as? String, let phonePhase = Phase(rawValue: raw) else { return }
         let count = state["count"] as? Int ?? 0
+        let phoneSplits = state["splits"] as? [Double] ?? []
+        let phoneNames = state["names"] as? [String] ?? []
         switch phonePhase {
         case .running:
             guard let phoneStart = state["start"] as? Double else { return }
             start = Date(timeIntervalSince1970: phoneStart - offset)
             // A tap of ours may still be on its way to the phone.
             finishes = phase == .running ? max(finishes, count) : count
-            if phase != .running { lastSplit = nil }
+            if phase != .running {
+                lastSplit = nil
+                splits = []
+            }
+            // The phone's list is the real one once it has caught up with our taps.
+            if phoneSplits.count >= splits.count {
+                splits = phoneSplits
+                names = phoneNames
+            }
             phase = .running
         case .stopped:
             if phase == .running { stoppedAt = Date().timeIntervalSince(start) }
             finishes = count
+            if phoneSplits.count >= splits.count {
+                splits = phoneSplits
+                names = phoneNames
+            }
             phase = .stopped
         case .idle:
             // Only a race this watch isn't in the middle of.

@@ -26,10 +26,10 @@ final class WatchLink: NSObject, ObservableObject {
     }
 
     /// Tells the watch where the race stands, so a race started or stopped on the phone shows there too.
-    func push(phase: String, startWall: Double?, count: Int) {
+    func push(phase: String, startWall: Double?, splits: [Double], names: [String]) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
-        var state: [String: Any] = ["phase": phase, "count": count]
+        var state: [String: Any] = ["phase": phase, "count": splits.count, "splits": splits, "names": names]
         if let startWall { state["start"] = startWall }
         try? WCSession.default.updateApplicationContext(state)
     }

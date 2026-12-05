@@ -27,7 +27,8 @@ Dock Timer on your Apple Watch is a tap pad for the phone. It installs with the 
 
 1. Open Dock Timer on the watch. The whole screen is a green **START** pad: touch it on "go".
 2. The pad turns orange: touch it once per boat. The watch taps your wrist each time.
-3. Swipe left for **STOP**.
+3. Swipe left for **STOP**. The same page lists every finish in order, with names once the phone has them.
+4. For the next race, swipe back to the pad and touch **START**. The stopped race goes to History on the phone and the new one begins.
 
 The race is kept on the phone, in History, like any other. Each touch is timed on the watch the moment your finger lands and sent to the phone as a clock time, so a slow connection doesn't change the times. If the phone is out of reach, the taps are kept and sent when it is back. With the phone in Video mode and Dock Timer open on it, a START from the watch starts the filming. A race started on the phone shows on the watch too, so you can start on one and tap on the other. One race at a time for now (not the multi-race board). Keep Dock Timer on the watch face you are looking at: if the watch goes back to the clock, raise your wrist and open it again.
 

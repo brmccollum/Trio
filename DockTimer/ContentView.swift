@@ -146,7 +146,8 @@ struct ContentView: View {
             updateSound()
             pushWatch()
         }
-        .onChange(of: timer.current?.splits.count) { _ in pushWatch() }
+        .onChange(of: timer.current?.splits) { _ in pushWatch() }
+        .onChange(of: timer.current?.racers) { _ in pushWatch() }
         // Labs: videos go to the paired Mac by themselves, but never start a send mid-race.
         .onChange(of: timer.history) { races in
             if timer.phase != .running, board.heats.isEmpty { MacSender.shared.sync(races) }
@@ -505,7 +506,7 @@ struct ContentView: View {
         }
         WatchLink.shared.push(phase: phase,
                               startWall: timer.phase == .running ? Date().timeIntervalSince1970 - timer.elapsed() : nil,
-                              count: timer.current?.splits.count ?? 0)
+                              splits: timer.current?.splits ?? [], names: timer.current?.ledgerNames ?? [])
     }
 
     private func remoteStart(at start: Double, heardGo: Bool = false, estimated: Bool = false, linked: Bool = true) {

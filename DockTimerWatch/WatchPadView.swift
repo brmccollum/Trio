@@ -50,24 +50,41 @@ struct WatchPadView: View {
         )
     }
 
+    /// STOP, then every finish in order. After STOP it stays here so the times can be read;
+    /// swipe back to the pad to start the next race.
     private var stopPage: some View {
-        VStack(spacing: 8) {
-            clock.font(.system(size: 26, weight: .semibold, design: .monospaced))
-            if race.phase == .running {
-                Button(role: .destructive) {
-                    race.stop()
-                    page = 0
-                } label: {
-                    Text("STOP").font(.title2.weight(.black)).frame(maxWidth: .infinity, minHeight: 60)
+        ScrollView {
+            VStack(spacing: 6) {
+                clock.font(.system(size: 24, weight: .semibold, design: .monospaced))
+                if race.phase == .running {
+                    Button(role: .destructive) {
+                        race.stop()
+                    } label: {
+                        Text("STOP").font(.title3.weight(.black)).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .tint(.red)
+                } else {
+                    Text(race.phase == .stopped ? "Stopped. Swipe back and tap START for the next race."
+                         : "Swipe back and tap START.")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
                 }
-                .tint(.red)
-            } else {
-                Text(race.phase == .stopped ? "Stopped. Tap the pad to start the next race." : "Swipe back and tap START.")
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
+                ForEach(Array(race.splits.enumerated()), id: \.offset) { index, time in
+                    HStack(spacing: 6) {
+                        Text("\(index + 1)").font(.system(size: 15, weight: .bold)).frame(width: 20, alignment: .leading)
+                        Text(Self.format(time)).font(.system(size: 17, weight: .semibold, design: .monospaced))
+                        if index < race.names.count, !race.names[index].isEmpty {
+                            Text(race.names[index]).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                if race.splits.isEmpty, race.phase != .idle {
+                    Text("No finishes yet.").font(.footnote).foregroundColor(.secondary)
+                }
             }
+            .padding(.horizontal, 6)
         }
-        .padding(.horizontal, 6)
     }
 
     private var clock: some View {
