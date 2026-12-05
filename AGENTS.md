@@ -80,6 +80,12 @@ WatchConnectivity as phone-clock times (offset measured by ping round trips); `D
 Build 35: History > Video storage > Back up copies every race video to Photos once (`PhotoSaver.backUp`, file names
 remembered in UserDefaults `photosSaved`). Untested on a phone (the Photos prompt, large files).
 
+Build 37: landscape on the main one-race screen (`ContentView.landscape`, `OrientationLock` + `AppDelegate` in
+`DockTimerApp.swift`; every other screen is held upright; a running race holds its orientation). The camera follows
+via `VideoRecorder.setOrientation` (writer transform and preview connection). Layout seen in the simulator; the
+camera picture and the recorded video's way up are untested on a phone (landscapeRight = identity is the assumption).
+Also: `RaceTimer.keeps` files any stopped race over 3 s, and STOP reports a video that failed to save.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

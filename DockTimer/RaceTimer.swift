@@ -306,7 +306,7 @@ final class RaceTimer: ObservableObject {
     /// Files the current race into history (if it has any splits) and gets ready for the next start.
     /// `keepEmpty` keeps a race with no finishes yet, because its video is still being saved.
     func reset(keepEmpty: Bool = false) {
-        if let race = current, race.isWorthKeeping || keepEmpty {
+        if let race = current, keeps(race) || keepEmpty {
             history.insert(race, at: 0)
         }
         current = nil
@@ -521,10 +521,16 @@ final class RaceTimer: ObservableObject {
         }
     }
 
+    /// A stopped race that really ran (more than a few seconds) is always filed, even with no finishes and
+    /// no video, so a race never silently disappears; only an accidental START-then-STOP is dropped.
+    private func keeps(_ race: Race) -> Bool {
+        race.isWorthKeeping || (phase == .stopped && stoppedElapsed >= 3)
+    }
+
     /// Saved after every split, so a crash or a dead battery mid-race loses nothing.
     private func save() {
         var all = history
-        if let race = current, race.isWorthKeeping {
+        if let race = current, keeps(race) {
             all.insert(race, at: 0)
         }
         Store.save(all)

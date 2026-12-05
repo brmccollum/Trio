@@ -46,6 +46,10 @@ Flip the switch at the top from **Stopwatch** to **Video**. You can switch eithe
 
 The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
 
+**Landscape:** turn the phone on its side on the main race screen (Stopwatch or Video) and the screen turns with it: controls on the left, the camera or the tap pad filling the rest. In Video mode the race is filmed wide, which sees more of the course left to right. Once a race starts, the screen stays the way it was at START until STOP. History, the review screen, the multi-race board and the starter screen stay upright. If the screen won't turn, check the iPhone's rotation lock in Control Centre.
+
+**A race is never dropped:** any race that ran for more than 3 seconds goes into History, even with no finishes and no video. If a video could not be saved, the screen says so after STOP, with the free space left on the phone.
+
 **History > Video storage** lists every race video, biggest first, with the space each uses. **Keep only the finishes from now on** (on by default) is the cut described above; a race stopped with no taps keeps its whole video so you can still find the finishes in it. Turn it off to keep whole races (roughly a gigabyte for a four-minute race). **Cut all videos down to the finishes** does the same cut to videos already on the phone, or tap **Cut** on one race; what is cut away is gone for good. Tap a race to open its video, for example to add finishes to one that has none so it can be cut. **Copy videos to Photos** (same screen, under Back up) puts a copy of each race video in the Photos app, dated when the race was; iCloud Photos or the Google Photos app then backs them up privately to your own account. Cut first so the copies are small. Each video is copied once.
 
 ## Listen for Go (radio starts)

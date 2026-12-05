@@ -32,6 +32,9 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     /// Picture shape as seen upright (the sensor's landscape frame turned on its side).
     @Published private(set) var videoSize = CGSize(width: 1080, height: 1920)
     @Published private(set) var isRecording = false
+    /// Which way up the picture is shown and written: follows the screen, but never changes mid-recording.
+    @Published private(set) var orientation: AVCaptureVideoOrientation = .portrait
+    private var portraitSize = CGSize(width: 1080, height: 1920)
     /// True from STOP until the movie file is closed and cut down to the finishes.
     @Published private(set) var isSaving = false
     /// A new race can start filming while the last one is still being saved, so count them.
@@ -47,6 +50,19 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     private var configured = false
     private var rate: Double = 0
     private var uprightSize = CGSize(width: 1080, height: 1920)
+    private var writeOrientation: AVCaptureVideoOrientation = .portrait
+
+    /// Follows the screen turning (portrait or either landscape). Ignored while a race is being filmed.
+    func setOrientation(_ new: AVCaptureVideoOrientation) {
+        guard new != orientation, !isRecording else { return }
+        orientation = new
+        videoSize = Self.shape(portraitSize, new)
+        queue.async { self.writeOrientation = new }
+    }
+
+    private static func shape(_ portrait: CGSize, _ orientation: AVCaptureVideoOrientation) -> CGSize {
+        orientation == .portrait ? portrait : CGSize(width: portrait.height, height: portrait.width)
+    }
 
     private final class Active {
         let raceID: UUID
@@ -100,7 +116,8 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                 DispatchQueue.main.async {
                     self.status = result
                     self.frameRate = rate
-                    self.videoSize = size
+                    self.portraitSize = size
+                    self.videoSize = Self.shape(size, self.orientation)
                 }
                 guard result == .ready else { return }
             }
@@ -199,8 +216,13 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                 let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
                 input.expectsMediaDataInRealTime = true
                 input.mediaTimeScale = 240_000
-                // The sensor is landscape; the app is held upright.
-                input.transform = CGAffineTransform(rotationAngle: .pi / 2)
+                // The sensor is landscape (as the phone lies with its charging port to the right);
+                // turn the picture to the way the phone is held.
+                switch self.writeOrientation {
+                case .landscapeRight: input.transform = .identity
+                case .landscapeLeft: input.transform = CGAffineTransform(rotationAngle: .pi)
+                default: input.transform = CGAffineTransform(rotationAngle: .pi / 2)
+                }
                 guard writer.canAdd(input) else { throw CocoaError(.fileWriteUnknown) }
                 writer.add(input)
                 guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
@@ -297,10 +319,23 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
 /// Live camera picture.
 struct CameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
+    var orientation: AVCaptureVideoOrientation = .portrait
 
     final class PreviewView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        var orientation: AVCaptureVideoOrientation = .portrait { didSet { turn() } }
+
+        func turn() {
+            guard let connection = previewLayer.connection, connection.isVideoOrientationSupported,
+                  connection.videoOrientation != orientation else { return }
+            connection.videoOrientation = orientation
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            turn()
+        }
     }
 
     func makeUIView(context: Context) -> PreviewView {
@@ -310,8 +345,12 @@ struct CameraPreview: UIViewRepresentable {
         view.previewLayer.session = session
         // Show the whole frame, so what you aim at is what gets recorded.
         view.previewLayer.videoGravity = .resizeAspect
+        view.orientation = orientation
         return view
     }
 
-    func updateUIView(_ view: PreviewView, context: Context) {}
+    func updateUIView(_ view: PreviewView, context: Context) {
+        view.orientation = orientation
+        view.turn()
+    }
 }

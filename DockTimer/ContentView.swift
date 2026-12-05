@@ -66,6 +66,8 @@ struct ContentView: View {
                 MultiRaceBoard(board: board, timer: timer, camera: camera, link: link, listener: listener,
                                voiceNotes: voiceNotes, mode: $mode,
                                finishLine: $finishLine, showHistory: $showHistory, showLink: $showLink)
+            } else if geo.size.width > geo.size.height {
+                landscape(geo.size)
             } else if mode == .video {
                 VStack(spacing: 0) {
                     header
@@ -87,6 +89,17 @@ struct ContentView: View {
                 }
             }
         }
+        .background(GeometryReader { geo in
+            Color.clear.onChange(of: geo.size) { _ in syncFacing() }
+        })
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            // The screen finishes turning a moment after the phone does.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                syncFacing()
+            }
+        }
+        .onChange(of: turnKey) { _ in updateTurning() }
         .defersSystemGestures(on: .bottom)
         .sheet(isPresented: $showHistory) {
             HistoryView(timer: timer)
@@ -109,6 +122,8 @@ struct ContentView: View {
             StarterView(link: link)
         }
         .onAppear {
+            syncFacing()
+            updateTurning()
             if mode == .video { camera.startPreview() }
             link.onRemoteStart = { start, number in
                 if multiRace {
@@ -163,6 +178,66 @@ struct ContentView: View {
             updateListening()
         }
         .onChange(of: camera.status) { _ in filmIfRacing() }
+    }
+
+    // MARK: Landscape
+
+    /// Phone on its side: controls in a column on the left, the camera (or the tap pad) filling the rest.
+    @ViewBuilder
+    private func landscape(_ size: CGSize) -> some View {
+        HStack(spacing: 0) {
+            if mode == .video {
+                ScrollView { header }
+                    .frame(width: min(300, size.width * 0.36))
+                ZStack(alignment: .bottom) {
+                    cameraPanel
+                    glassPad
+                        .frame(height: size.height * 0.4)
+                        .padding(10)
+                    FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
+                                      editable: timer.phase != .running && camera.status == .ready)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    splitList
+                }
+                .frame(width: min(320, size.width * 0.4))
+                pad
+            }
+        }
+    }
+
+    /// Only the plain one-race screen turns; sheets, the multi-race board and the starter screen stay upright.
+    private var mayTurn: Bool {
+        !multiRace && !showHistory && review == nil && !showLink && adjusting == nil && !showNotesHelp
+            && link.role != .starter
+    }
+
+    private var turnKey: String { "\(mayTurn) \(timer.phase == .running) \(camera.isRecording)" }
+
+    /// A running race holds the screen the way it started, so the video stays one way up.
+    private func updateTurning() {
+        if !mayTurn {
+            OrientationLock.set(.portrait)
+        } else if timer.phase == .running || camera.isRecording {
+            switch OrientationLock.facing {
+            case .landscapeLeft: OrientationLock.set(.landscapeLeft)
+            case .landscapeRight: OrientationLock.set(.landscapeRight)
+            default: OrientationLock.set(.portrait)
+            }
+        } else {
+            OrientationLock.set(.allButUpsideDown)
+        }
+    }
+
+    /// Turns the camera picture with the screen.
+    private func syncFacing() {
+        switch OrientationLock.facing {
+        case .landscapeLeft: camera.setOrientation(.landscapeLeft)
+        case .landscapeRight: camera.setOrientation(.landscapeRight)
+        default: camera.setOrientation(.portrait)
+        }
     }
 
     private var header: some View {
@@ -551,7 +626,12 @@ struct ContentView: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             padLocked = false
         }
-        guard camera.isRecording, let race = timer.current else { return }
+        guard camera.isRecording, let race = timer.current else {
+            if mode == .video, !multiRace {
+                showNotice("No video was recorded for that race: the camera was not filming. The times are kept.")
+            }
+            return
+        }
         // Video frames are placed on the race clock using the start as it stands now, after any
         // correction from the starter phone.
         let raceStart = timer.startTime
@@ -560,7 +640,14 @@ struct ContentView: View {
         savingRace = race.id
         camera.stopRecording(keep: [VideoRecorder.Keep(raceID: race.id, range: window)]) { recordings in
             if savingRace == race.id { savingRace = nil }
-            guard let recording = recordings.first else { return }
+            guard let recording = recordings.first else {
+                let free = (try? URL(fileURLWithPath: NSHomeDirectory())
+                    .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                    .volumeAvailableCapacityForImportantUsage
+                let space = free.map { " Free space on this phone: " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) + "." } ?? ""
+                showNotice("That race's video could not be saved. The times are kept." + space)
+                return
+            }
             timer.attachVideo(raceID: recording.raceID, file: recording.file,
                               start: recording.firstFrame - raceStart, line: line)
             // Straight to the video to check the finishes, unless the next race has already started.
@@ -604,7 +691,7 @@ struct ContentView: View {
             Color.black
             switch camera.status {
             case .ready:
-                CameraPreview(session: camera.session)
+                CameraPreview(session: camera.session, orientation: camera.orientation)
                     .allowsHitTesting(false)
             case .off, .starting:
                 ProgressView().tint(.white)
