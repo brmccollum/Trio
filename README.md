@@ -15,7 +15,7 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 
 **After STOP in Video mode** the video review opens by itself once the video is saved, unless you have already started the next race.
 
-**Stopwatch/Video mid-race:** filming pauses while you are on Stopwatch and picks up again when you switch to Video, so you only film the parts you want. The video keeps true race times either side of the gap.
+**Stopwatch/Video mid-race:** you can switch either way while a race runs. Once filming has started it carries on behind the stopwatch until STOP; it never pauses.
 
 **Names in video review:** with names in your Roster (or heard by voice notes), a row of names shows above the finishes in video review. Tap a name to put it on the chosen finish; it moves on to the next finish. A name stays with its time when you move a finish. Tap the green name again to clear it.
 

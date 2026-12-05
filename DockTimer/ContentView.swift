@@ -159,8 +159,6 @@ struct ContentView: View {
             // The mode can change mid-race. Filming carries on behind the stopwatch (stopPreview never
             // cuts a recording), and a race started on the stopwatch is filmed from the switch to Video.
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
-            // Filming pauses while the stopwatch is showing and picks up again in Video.
-            camera.setPaused(newMode != .video)
             filmIfRacing()
             updateListening()
         }
@@ -198,7 +196,7 @@ struct ContentView: View {
                 LinkStatus(link: link)
             }
             if mode == .stopwatch, camera.isRecording {
-                Text("Ⅱ filming paused. Switch to Video to film again.")
+                Text("● still filming. Switch to Video to see the camera.")
                     .font(.caption.weight(.bold))
                     .foregroundColor(.red)
             }

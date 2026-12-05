@@ -1,1 +1,1 @@
-32 watch: list of finish times
+33 filming never pauses when switching modes
