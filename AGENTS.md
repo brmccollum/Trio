@@ -32,31 +32,23 @@ Builds run on GitHub Actions in the owner's Trio fork, which holds the signing s
 - `ContentView.swift` main screen (Stopwatch / Video modes); `TapPad.swift` raw-touch pad (fires on finger-down,
   hardware timestamp); `RaceTimer.swift` race model + persistence (`Documents/races.json`, all new `Race` fields
   must be optional so old saves load).
-- Video: `VideoRecorder.swift` (240 fps, frame times on the touch clock), `VideoReviewView.swift`, `ClipExporter.swift`.
+- Video: `VideoRecorder.swift` (240 fps, frame times on the touch clock), `VideoTrim.swift` (cuts a recording to
+  2.5 s either side of the finishes by copying frames from a key frame; no re-encode), `VideoReviewView.swift`, `ClipExporter.swift`.
 - Start: `StartLink.swift` (two-phone link via ntfy.sh + SNTP shared clock; starter screen), `GoListener.swift` +
   `OnsetFinder.swift` (hear "go" on the radio), Start page = `AdjustStartView` in `HistoryView.swift`.
 - Labs (History > Labs, behind a "Labs features on" switch): `Labs.swift`, `LabsData.swift` (GPS/time tags, upload,
   distance), `LineScan.swift` (photo finish), `MultiRace.swift` (up to 4 races at once), `StartCam.swift` (starter
   films 2 s before to 5 s after each START), `CourseView.swift` (virtual lines and buoys on a map).
 
-## Open work (from Bryan's testing, 2026-12-02)
+## Open work (updated 2026-12-04, build 21)
 
-1. **Crash: Labs > Course freezes then crashes.** Very likely infinite recursion: `Course` is `Codable` *and*
-   `RawRepresentable` (RawValue String), and its `rawValue` calls `JSONEncoder().encode(self)`. Swift's default
-   `Encodable` for String-backed `RawRepresentable` encodes via `rawValue`, so encode → rawValue → encode → …
-   Fix: give `Course` explicit `encode(to:)`/`init(from:)` (keyed), or encode a separate plain struct.
-   (`FinishLine` is safe: its rawValue is a hand-built string.) Check the fix by encoding/decoding a Course in a test.
-2. **Multi-race start "had some issues"** when Bryan tried it with only one phone (details not captured; ask him or
-   test: Labs > Multi-race link on, no starter linked, START by hand, then more races). With no starter, the board
-   only starts a race when no race is running; there is no way to add a second race by hand. Probably needs a
-   "+ start another race" control, and checks of the grid/stop flow.
-3. **Simulator start phone didn't show the current build.** The simulators were shut down to relieve the Mac;
-   rerun `bash scripts/two-phone-sim.sh` (it rebuilds and reinstalls). Make the script print the app's build so
-   it's clear which version is running.
-4. **Next feature (approved as an experiment): camera/AR view of the virtual course.** Hold up the phone and see the
-   start line, finish line and buoys from `Course` drawn over the water (ARKit world tracking with
-   `.gravityAndHeading`, marks placed from GPS offsets). Expect metres of error from compass + GPS; label it as
-   approximate. Put it in Labs under Course.
+Build 21 shipped the fixes for the 2026-12-02 list (Course encode recursion, "Start another race" on the multi-race
+board, the simulator script printing its build, the Labs course camera) plus one-tap STOP, the pad starting the next
+race from the stopped screen, and video cut down to the finishes (`VideoTrim.swift`, History > Video storage).
+
+Not yet checked on a real phone (the simulator has no camera): the course camera (`CourseCameraView.swift`), the cut
+after STOP on real 240 fps footage, and starting the next race while the last video is still saving. The cut itself
+was checked on the Mac against generated HEVC movies (with and without frame reordering).
 
 ## Working with Bryan
 

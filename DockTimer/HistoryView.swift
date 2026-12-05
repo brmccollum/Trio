@@ -3,6 +3,58 @@ import SwiftUI
 struct HistoryView: View {
     @ObservedObject var timer: RaceTimer
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("trimVideo") private var trimVideo = true
+    @State private var videoBytes: Int64 = 0
+    @State private var trimming = false
+    @State private var confirmTrim = false
+    @State private var trimNote: String?
+
+    private func size(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private var storage: some View {
+        Section {
+            Toggle("Keep only the finishes", isOn: $trimVideo)
+            HStack {
+                Text("Race videos on this phone")
+                Spacer()
+                Text(size(videoBytes)).foregroundColor(.secondary)
+            }
+            Button {
+                confirmTrim = true
+            } label: {
+                if trimming {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Cutting videos…")
+                    }
+                } else {
+                    Label("Cut saved videos down to the finishes", systemImage: "scissors")
+                }
+            }
+            .disabled(trimming || videoBytes == 0)
+            .confirmationDialog("Cut every saved race video down to its finishes? The rest of each video is deleted and can't be brought back.",
+                                isPresented: $confirmTrim, titleVisibility: .visible) {
+                Button("Cut saved videos", role: .destructive) {
+                    trimming = true
+                    trimNote = nil
+                    Task {
+                        let before = Store.videoBytes()
+                        await timer.trimSavedVideos()
+                        videoBytes = Store.videoBytes()
+                        trimNote = "Freed \(size(max(0, before - videoBytes)))."
+                        trimming = false
+                    }
+                }
+            }
+            if let trimNote { Text(trimNote).font(.footnote).foregroundColor(.secondary) }
+        } header: {
+            Text("Video storage")
+        } footer: {
+            Text("On: after STOP, a race video keeps from 2.5 s before the first finish to 2.5 s after the last, and the rest is deleted. A race stopped with no finishes keeps its whole video. Off: the whole race is kept (about a gigabyte per four minutes).")
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -28,6 +80,7 @@ struct HistoryView: View {
                 .onDelete { offsets in
                     timer.deleteRaces(ids: offsets.map { timer.history[$0].id })
                 }
+                storage
                 Section {
                     NavigationLink {
                         LabsView(timer: timer)
@@ -51,6 +104,8 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
+            .onAppear { videoBytes = Store.videoBytes() }
+            .onChange(of: timer.history) { _ in videoBytes = Store.videoBytes() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

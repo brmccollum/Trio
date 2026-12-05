@@ -9,7 +9,6 @@
 # Be the starter. When both show a green dot, click START on the Start phone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BUNDLE=com.example.DockTimer
 DERIVED="${TMPDIR:-/tmp}/docktimer-sim"
 
 device_id() {
@@ -39,6 +38,7 @@ echo "Building Dock Timer for the simulator…"
 xcodebuild -project DockTimer.xcodeproj -scheme DockTimer -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath "$DERIVED" build -quiet
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/DockTimer.app"
+BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
 
 BOTH=false
 [ "${1:-}" = "--both" ] && BOTH=true
@@ -68,6 +68,14 @@ fi
 for id in $PHONES; do
   xcrun simctl terminate "$id" "$BUNDLE" 2>/dev/null || true
   xcrun simctl launch "$id" "$BUNDLE" >/dev/null
+  installed=$(xcrun simctl get_app_container "$id" "$BUNDLE" app)
+  version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$installed/Info.plist")
+  build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$installed/Info.plist")
+  executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$installed/Info.plist")
+  fingerprint=$(shasum -a 256 "$installed/$executable" | cut -c 1-12)
+  name="Start phone"
+  if [ "$id" != "$START" ]; then name="Finish phone"; fi
+  echo "$name is running Dock Timer $version (build $build, executable $fingerprint)."
 done
 cat <<'TXT'
 

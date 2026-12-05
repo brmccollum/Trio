@@ -29,7 +29,7 @@ struct LabsView: View {
         } header: {
             Text("Several races at once")
         } footer: {
-            Text("Replaces the main screen with up to 4 races at once, one tap pad each. A linked starter phone can start the next race while others are still on the course, and sees every finish live. Turn off to go back to the normal screen.")
+            Text("Time up to 4 races at once, with one tap pad each. Start another race by hand or from a linked starter phone. The starter phone sees finishes live. Turn off to go back to the normal screen.")
         }
         Section {
             Toggle("Tag videos with GPS and exact time", isOn: $labsTagging)

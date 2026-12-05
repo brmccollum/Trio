@@ -69,7 +69,7 @@ final class HeatBoard: ObservableObject {
 
     /// A false start from the starter: drop that race if nobody has finished.
     func cancel(number: Int?) {
-        let target = number.flatMap { n in heats.first { $0.number == n } } ?? heats.last
+        let target = number == nil ? heats.last : heats.first { $0.number == number }
         guard let target, target.race.splits.isEmpty else { return }
         heats.removeAll { $0.id == target.id }
     }
@@ -90,6 +90,7 @@ struct MultiRaceBoard: View {
     @Binding var showLink: Bool
     /// Races being filmed in the current recording, with their starts.
     @State private var filming: [(id: UUID, start: Double)] = []
+    @AppStorage("trimVideo") private var trimVideo = true
 
     private static let tints: [Color] = [.orange, .cyan, .purple, .green]
 
@@ -108,7 +109,8 @@ struct MultiRaceBoard: View {
                 }
             }
         }
-        .onChange(of: board.heats.count) { count in filmingChanged(count) }
+        .onChange(of: board.heats.map(\.id)) { _ in updateFilming() }
+        .onChange(of: camera.status) { _ in updateFilming() }
     }
 
     private var header: some View {
@@ -136,6 +138,27 @@ struct MultiRaceBoard: View {
             }
             if camera.isRecording {
                 Text("● filming all races").font(.caption.weight(.bold)).foregroundColor(.red)
+            }
+            let count = board.heats.count
+            if !link.peerLinked, (1..<HeatBoard.maxHeats).contains(count) {
+                TapPad(color: .systemGreen, acceptsKeyboard: false) { timestamp in
+                    guard board.heats.count == count else { return }
+                    startByHand(at: timestamp)
+                }
+                .frame(height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    Label("Start another race", systemImage: "plus")
+                        .font(.headline)
+                        .foregroundColor(.black)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .accessibilityLabel("Start another race")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction {
+                    startByHand(at: ProcessInfo.processInfo.systemUptime)
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -172,7 +195,8 @@ struct MultiRaceBoard: View {
     /// No race running: a START pad for starting by hand, or the wait for the starter.
     private var waitingPad: some View {
         TapPad(color: mode == .video ? .clear : .systemGreen) { timestamp in
-            board.start(at: Clock.continuousTime(forEventUptime: timestamp), number: nil, fromStarter: false)
+            guard board.heats.isEmpty else { return }
+            startByHand(at: timestamp)
         }
         .modifier(PadStyle(video: mode == .video, tint: .green))
         .overlay(
@@ -184,6 +208,10 @@ struct MultiRaceBoard: View {
             .foregroundColor(mode == .video ? .white : .black.opacity(0.7))
             .allowsHitTesting(false)
         )
+    }
+
+    private func startByHand(at timestamp: TimeInterval) {
+        board.start(at: Clock.continuousTime(forEventUptime: timestamp), number: nil, fromStarter: false)
     }
 
     private var emptySlot: some View {
@@ -204,6 +232,8 @@ struct MultiRaceBoard: View {
                 TimelineView(.animation) { _ in
                     Text(formatTime(board.elapsed(heat)))
                         .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 if let last = heat.race.splits.last {
                     Text("\(heat.race.splits.count) · \(formatTime(last))")
@@ -246,21 +276,37 @@ struct MultiRaceBoard: View {
     }
 
     /// One recording covers every race on the water: it starts with the first race and stops with the last.
-    private func filmingChanged(_ count: Int) {
-        guard mode == .video, camera.status == .ready else { return }
-        for heat in board.heats where !filming.contains(where: { $0.id == heat.id }) {
-            filming.append((heat.id, heat.start))
-        }
-        if count > 0, !camera.isRecording, !camera.isSaving, let first = board.heats.first {
-            camera.startRecording(raceID: first.id)
-        } else if count == 0, camera.isRecording {
+    private func updateFilming() {
+        guard mode == .video else { return }
+        if let first = board.heats.first {
+            if !camera.isRecording, camera.status == .ready {
+                filming = []
+                camera.startRecording(raceID: first.id)
+            }
+            if camera.isRecording {
+                for heat in board.heats where !filming.contains(where: { $0.id == heat.id }) {
+                    filming.append((heat.id, heat.start))
+                }
+            }
+        } else if camera.isRecording {
             let races = filming
             filming = []
-            camera.stopRecording { recording in
-                guard let recording else { return }
-                for race in races {
+            let line = finishLine
+            // Each race gets its own short video, cut from the one recording.
+            let archived = races.filter { timer.race(id: $0.id) != nil }
+            let keep = archived.map { race in
+                VideoRecorder.Keep(raceID: race.id, range: trimVideo
+                    ? VideoTrim.window(start: race.start, finishes: timer.race(id: race.id)?.splits ?? []) : nil)
+            }
+            camera.stopRecording(keep: keep) { recordings in
+                guard !archived.isEmpty else {
+                    recordings.forEach { Store.deleteVideo($0.file) }
+                    return
+                }
+                for recording in recordings {
+                    guard let race = archived.first(where: { $0.id == recording.raceID }) else { continue }
                     timer.attachVideo(raceID: race.id, file: recording.file,
-                                      start: recording.firstFrame - race.start, line: finishLine)
+                                      start: recording.firstFrame - race.start, line: line)
                 }
             }
         }

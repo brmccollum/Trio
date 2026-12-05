@@ -191,8 +191,9 @@ final class RaceTimer: ObservableObject {
     }
 
     /// Files the current race into history (if it has any splits) and gets ready for the next start.
-    func reset() {
-        if let race = current, race.isWorthKeeping {
+    /// `keepEmpty` keeps a race with no finishes yet, because its video is still being saved.
+    func reset(keepEmpty: Bool = false) {
+        if let race = current, race.isWorthKeeping || keepEmpty {
             history.insert(race, at: 0)
         }
         current = nil
@@ -263,6 +264,40 @@ final class RaceTimer: ObservableObject {
         }
         // The race was reset away before the video finished saving; don't leave the file behind.
         if !found { Store.deleteVideo(file) }
+    }
+
+    /// Points a race at a shorter copy of its video (cut down to the finishes).
+    func replaceVideo(raceID: UUID, file: String, start: Double) {
+        update(raceID) {
+            $0.video = file
+            $0.videoStart = start
+        }
+    }
+
+    /// Cuts every saved race video down to its finishes (History > Video storage). A recording shared by
+    /// several races (multi-race) becomes one short video per race. Videos of races with no finishes,
+    /// and the race on screen, are left alone.
+    @MainActor
+    func trimSavedVideos() async {
+        let files = Set(history.compactMap(\.video)).subtracting([current?.video].compactMap { $0 })
+        for file in files {
+            let races = history.filter { $0.video == file }
+            guard races.allSatisfy({ !$0.splits.isEmpty }) else { continue }
+            var wholeNeeded = false
+            for race in races {
+                let start = race.videoStart ?? 0
+                let name = "\(race.id.uuidString)-finish.mov"
+                guard name != file, let window = VideoTrim.window(start: -start, finishes: race.splits),
+                      let shift = await VideoTrim.cut(source: Store.videoURL(file), from: window.lowerBound,
+                                                      to: window.upperBound, output: Store.videoURL(name)) else {
+                    wholeNeeded = true
+                    continue
+                }
+                // The start may have been adjusted while the cut ran; move from where it is now.
+                replaceVideo(raceID: race.id, file: name, start: (self.race(id: race.id)?.videoStart ?? start) + shift)
+            }
+            if !wholeNeeded { Store.deleteVideo(file) }
+        }
     }
 
     /// Moves one finish to a new time (picked from a video frame). Returns its place afterwards,
@@ -412,6 +447,12 @@ enum Store {
             .appendingPathComponent("Sounds", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder.appendingPathComponent(name)
+    }
+
+    /// Space taken by every race video.
+    static func videoBytes() -> Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: videoFolder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
     static func deleteVideo(_ name: String) {

@@ -20,13 +20,24 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         let firstFrame: Double
     }
 
+    /// What to keep of a recording for one race, once it is closed.
+    struct Keep {
+        let raceID: UUID
+        /// The stretch to keep, on the continuous clock; nil keeps the whole recording.
+        let range: ClosedRange<Double>?
+    }
+
     @Published private(set) var status: Status = .off
     @Published private(set) var frameRate: Double = 0
     /// Picture shape as seen upright (the sensor's landscape frame turned on its side).
     @Published private(set) var videoSize = CGSize(width: 1080, height: 1920)
     @Published private(set) var isRecording = false
-    /// True from STOP until the movie file is closed.
+    /// True from STOP until the movie file is closed and cut down to the finishes.
     @Published private(set) var isSaving = false
+    /// A new race can start filming while the last one is still being saved, so count them.
+    private var saving = 0 {
+        didSet { isSaving = saving > 0 }
+    }
 
     let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
@@ -71,11 +82,11 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         }
     }
 
-    func stopPreview() {
+    func stopPreview(completion: (() -> Void)? = nil) {
         queue.async {
             // Never cut a recording short just because the screen changed.
-            guard self.active == nil, self.session.isRunning else { return }
-            self.session.stopRunning()
+            if self.active == nil, self.session.isRunning { self.session.stopRunning() }
+            if let completion { DispatchQueue.main.async(execute: completion) }
         }
     }
 
@@ -181,6 +192,10 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                     ?? self.output.recommendedVideoSettingsForAssetWriter(writingTo: .mov)
                     ?? [:]
                 if settings[AVVideoCodecKey] == nil { settings[AVVideoCodecKey] = AVVideoCodecType.h264 }
+                // A cut can only begin on a key frame; one a second keeps cuts close to what was asked for.
+                var compression = settings[AVVideoCompressionPropertiesKey] as? [String: Any] ?? [:]
+                compression[AVVideoMaxKeyFrameIntervalDurationKey] = 1.0
+                settings[AVVideoCompressionPropertiesKey] = compression
                 let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
                 input.expectsMediaDataInRealTime = true
                 input.mediaTimeScale = 240_000
@@ -199,46 +214,68 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         }
     }
 
-    /// Closes the movie. Calls back on the main thread with the result, or nil if nothing was recorded.
-    func stopRecording(completion: @escaping (Recording?) -> Void) {
+    /// Closes the movie, then cuts it down to what `keep` asks for (one video per race).
+    /// Calls back on the main thread with a video for each race in `keep`, or with the whole recording
+    /// when `keep` is empty, or with nothing if nothing was recorded.
+    func stopRecording(keep: [Keep] = [], completion: @escaping ([Recording]) -> Void) {
         isRecording = false
-        isSaving = true
-        queue.async {
-            guard let active = self.active else {
-                DispatchQueue.main.async {
-                    self.isSaving = false
-                    completion(nil)
-                }
-                return
+        saving += 1
+        let done: ([Recording]) -> Void = { recordings in
+            DispatchQueue.main.async {
+                self.saving -= 1
+                completion(recordings)
             }
+        }
+        queue.async {
+            guard let active = self.active else { return done([]) }
             self.active = nil
             guard let firstFrame = active.firstFrame else {
                 active.writer.cancelWriting()
                 Store.deleteVideo(active.file)
-                DispatchQueue.main.async {
-                    self.isSaving = false
-                    completion(nil)
-                }
-                return
+                return done([])
             }
             active.input.markAsFinished()
             active.writer.finishWriting {
-                let ok = active.writer.status == .completed
-                if ok {
-                    // Race videos are large; keep them out of iCloud backups.
-                    var url = Store.videoURL(active.file)
-                    var values = URLResourceValues()
-                    values.isExcludedFromBackup = true
-                    try? url.setResourceValues(values)
-                } else {
+                guard active.writer.status == .completed else {
                     Store.deleteVideo(active.file)
+                    return done([])
                 }
-                DispatchQueue.main.async {
-                    self.isSaving = false
-                    completion(ok ? Recording(raceID: active.raceID, file: active.file, firstFrame: firstFrame) : nil)
+                // Race videos are large; keep them out of iCloud backups.
+                var url = Store.videoURL(active.file)
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try? url.setResourceValues(values)
+                let whole = Recording(raceID: active.raceID, file: active.file, firstFrame: firstFrame)
+                // Below the camera's priority: the next race may already be filming.
+                Task.detached(priority: .utility) {
+                    done(await Self.cut(whole, keep: keep))
                 }
             }
         }
+    }
+
+    /// One short video per race, from the whole recording. A race with nothing to cut to (no finishes),
+    /// or whose cut failed, keeps the whole recording; it is deleted only when no race needs it.
+    private static func cut(_ whole: Recording, keep: [Keep]) async -> [Recording] {
+        guard !keep.isEmpty else { return [whole] }
+        var results: [Recording] = []
+        var wholeNeeded = false
+        for item in keep {
+            if let range = item.range {
+                let file = "\(item.raceID.uuidString)-finish.mov"
+                if let shift = await VideoTrim.cut(source: Store.videoURL(whole.file),
+                                                   from: range.lowerBound - whole.firstFrame,
+                                                   to: range.upperBound - whole.firstFrame,
+                                                   output: Store.videoURL(file)) {
+                    results.append(Recording(raceID: item.raceID, file: file, firstFrame: whole.firstFrame + shift))
+                    continue
+                }
+            }
+            wholeNeeded = true
+            results.append(Recording(raceID: item.raceID, file: whole.file, firstFrame: whole.firstFrame))
+        }
+        if !wholeNeeded { Store.deleteVideo(whole.file) }
+        return results
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {

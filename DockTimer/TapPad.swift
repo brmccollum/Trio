@@ -8,6 +8,7 @@ import UIKit
 /// - the time reported is the hardware timestamp of the touch itself
 final class TapPadUIView: UIView {
     var onTap: ((TimeInterval) -> Void)?
+    var acceptsKeyboard = true
     var baseColor: UIColor = .systemGreen {
         didSet { backgroundColor = baseColor }
     }
@@ -34,7 +35,7 @@ final class TapPadUIView: UIView {
     }
 
     // A paired Bluetooth keyboard works as a physical button: any key is a tap.
-    override var canBecomeFirstResponder: Bool { true }
+    override var canBecomeFirstResponder: Bool { acceptsKeyboard }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -68,17 +69,20 @@ final class TapPadUIView: UIView {
 
 struct TapPad: UIViewRepresentable {
     var color: UIColor
+    var acceptsKeyboard = true
     var onTap: (TimeInterval) -> Void
 
     func makeUIView(context: Context) -> TapPadUIView {
         let view = TapPadUIView()
         view.onTap = onTap
+        view.acceptsKeyboard = acceptsKeyboard
         view.baseColor = color
         return view
     }
 
     func updateUIView(_ view: TapPadUIView, context: Context) {
         view.onTap = onTap
+        view.acceptsKeyboard = acceptsKeyboard
         if view.baseColor != color { view.baseColor = color }
     }
 }

@@ -2,82 +2,12 @@ import CoreLocation
 import MapKit
 import SwiftUI
 
-/// Labs: a virtual course (start line, finish line, buoys) placed by GPS, shared by code, and shown on a
-/// map with live distances. GPS is a few metres off, so this is for setting up and lining up, not judging.
-struct Course: Codable, Equatable, RawRepresentable {
-    struct Mark: Codable, Equatable {
-        var latitude: Double
-        var longitude: Double
-        var location: CLLocation { CLLocation(latitude: latitude, longitude: longitude) }
-        var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
-    }
-
-    var startA: Mark?
-    var startB: Mark?
-    var finishA: Mark?
-    var finishB: Mark?
-    var buoys: [Mark] = []
-
-    init() {}
-
-    init?(rawValue: String) {
-        guard let data = rawValue.data(using: .utf8), let course = try? JSONDecoder().decode(Course.self, from: data) else {
-            return nil
-        }
-        self = course
-    }
-
-    var rawValue: String {
-        (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-    }
-
-    /// A short text anyone can paste into Dock Timer to load the same course.
-    var shareCode: String { "DTCOURSE1:" + Data(rawValue.utf8).base64EncodedString() }
-
-    static func from(code text: String) -> Course? {
-        guard let range = text.range(of: "DTCOURSE1:") else { return nil }
-        let code = text[range.upperBound...].prefix { !$0.isWhitespace }
-        guard let data = Data(base64Encoded: String(code)), let raw = String(data: data, encoding: .utf8) else { return nil }
-        return Course(rawValue: raw)
-    }
-
-    var startMid: Mark? { mid(startA, startB) }
-    var finishMid: Mark? { mid(finishA, finishB) }
-
-    private func mid(_ a: Mark?, _ b: Mark?) -> Mark? {
-        guard let a, let b else { return nil }
-        return Mark(latitude: (a.latitude + b.latitude) / 2, longitude: (a.longitude + b.longitude) / 2)
-    }
-}
-
-/// Flat-earth geometry around a point: fine over a regatta course.
-enum CourseMath {
-    /// Metres east and north of `origin`.
-    static func local(_ p: Course.Mark, from origin: Course.Mark) -> (x: Double, y: Double) {
-        let r = 6_371_000.0
-        let x = (p.longitude - origin.longitude) * .pi / 180 * r * cos(origin.latitude * .pi / 180)
-        let y = (p.latitude - origin.latitude) * .pi / 180 * r
-        return (x, y)
-    }
-
-    /// Distance from `p` to the line through a and b (signed: positive on the same side as `reference`).
-    static func distance(from p: Course.Mark, toLine a: Course.Mark, _ b: Course.Mark, reference: Course.Mark?) -> Double {
-        let bb = local(b, from: a), pp = local(p, from: a)
-        let length = max(0.01, (bb.x * bb.x + bb.y * bb.y).squareRoot())
-        let side = (bb.x * pp.y - bb.y * pp.x) / length
-        guard let reference else { return abs(side) }
-        let rr = local(reference, from: a)
-        let refSide = bb.x * rr.y - bb.y * rr.x
-        return refSide >= 0 ? side : -side
-    }
-}
-
 struct CourseView: View {
     @AppStorage("course") private var course = Course()
     @StateObject private var location = LocationTracker()
     @State private var placing: Placing?
-    @State private var importText = ""
     @State private var message: String?
+    @State private var showCamera = false
 
     enum Placing: String, CaseIterable, Identifiable {
         case startA = "Start line, end A", startB = "Start line, end B"
@@ -97,6 +27,14 @@ struct CourseView: View {
                                     : "Tap the map to place \(placing!.rawValue.lowercased()), or use Here below.")
             }
             Section("Where you are") { distances }
+            Section {
+                Button { showCamera = true } label: {
+                    Label("View course in camera", systemImage: "camera.viewfinder")
+                }
+                .disabled(!course.hasMarks)
+            } footer: {
+                Text("Place a mark to try the camera view. GPS and compass errors can shift the overlay by several metres.")
+            }
             Section("Place marks") {
                 Picker("Placing", selection: $placing) {
                     Text("Nothing (look only)").tag(Placing?.none)
@@ -141,6 +79,9 @@ struct CourseView: View {
             }
         }
         .navigationTitle("Course")
+        .fullScreenCover(isPresented: $showCamera) {
+            CourseCameraView(course: course)
+        }
         .onAppear { location.start() }
         .onDisappear { location.stop() }
     }
@@ -203,7 +144,7 @@ struct CourseView: View {
             ForEach(Array(course.buoys.enumerated()), id: \.offset) { i, buoy in
                 row("Buoy \(i + 1)", String(format: "%.1f m away", here.distance(from: buoy.location)), error: error)
             }
-            if course.startA == nil && course.finishA == nil && course.buoys.isEmpty {
+            if !course.hasMarks {
                 Text("No marks yet. Pick what to place below.").foregroundColor(.secondary)
             }
         } else {

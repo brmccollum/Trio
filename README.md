@@ -6,8 +6,8 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 
 1. Hit the big green **START** pad on "go".
 2. Tap the pad once per boat as it crosses the line. Every finger that lands is a split, so two fingers at once give two splits.
-3. Hold **Hold to STOP** when the race is over.
-4. **Reset** saves the race to **History** and readies the next start.
+3. Tap **STOP** when the race is over.
+4. The pad turns back into **START (next race)** a moment later: one touch saves the stopped race to **History** and starts the next one. **Reset** saves it without starting another.
 
 Swipe a split left to delete a stray tap. Races in History can be shared as text or deleted.
 
@@ -17,13 +17,15 @@ Flip the switch at the top from **Stopwatch** to **Video** (only while the clock
 
 1. **START** works as before, and also starts filming at the fastest rate the phone has (240 frames a second on most iPhones).
 2. Tap the pad as boats cross, exactly as in Stopwatch mode.
-3. **Hold to STOP** ends the race and the filming, then opens the finish video on the frame of your first tap.
+3. **STOP** ends the race and the filming. The video is then cut down to the finishes: from 2.5 seconds before your first tap to 2.5 seconds after your last (so one boat is about 5 seconds). You can start the next race straight away; **Review** opens the finish video on the frame of your first tap, now or later from History.
 4. Drag along the timeline (pink ticks are your finishes) to fly through the race, then step with **−1 / +1** (one frame, about 4 thousandths of a second) or **−10 / +10**, drag sideways on the picture to jog, or play at quarter speed. Pinch, or double-tap, to zoom in on the neon line.
 5. When the bow is on the line, tap **Move #1 to this frame**. Tap the next finish along the bottom and repeat. **Add finish here** adds a boat you missed; press and hold a finish to delete it.
 
 6. **Save ±2 s** saves the 2 seconds either side of the frame on screen to Photos as a quarter-speed slow-motion clip, with the race clock and the neon line drawn on every frame. Park on a finish first, then save. Press and hold the button to choose ±1, ±2 or ±3 seconds and ¼ or ⅛ speed. The share button sends the same clip (AirDrop, Messages, Files); press and hold it to send the whole race video instead (that one has no line). The first time, iPhone asks to let Dock Timer add to Photos (it never reads your photos).
 
-The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos are large (roughly a gigabyte for a four-minute race), stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
+The time shown on each frame is that frame's own capture time on the race clock, so a finish set from video is exact to the frame, whatever your tap reaction time was. Races with video show a camera icon in History and can be reviewed or shared from there. Videos stay on the phone, are left out of iCloud backups, and are deleted when you delete the race.
+
+**History > Video storage** shows how much space race videos use. **Keep only the finishes** (on by default) is the cut described above; a race stopped with no taps keeps its whole video so you can still find the finishes in it. Turn it off to keep whole races (roughly a gigabyte for a four-minute race). **Cut saved videos down to the finishes** does the same cut to videos already on the phone, to free space; what is cut away is gone for good.
 
 ## Listen for Go (radio starts)
 
@@ -65,7 +67,7 @@ Try-out features, kept apart from the main app: **History > Labs**. Turn on **La
 
 ### Multi-race link (Labs)
 
-Turn on **Multi-race link** in Labs and the main screen becomes a board for up to 4 races at once, in a grid: one tap pad per race, each with its own clock, its last finish, an undo, and Hold to stop. The linked starter phone numbers its races and can start the next one while others are still on the course; each new race appears as a new pad. Every finish goes back to the starter phone live, and the starter's screen shows each race's clock and finishes, with a false-start cancel per race. With no race running, the board's START pad starts one by hand. In Video mode one recording covers every race on the water, and each race is placed on it by its own start. Turn the switch off for the normal screen.
+Turn on **Multi-race link** in Labs and the main screen becomes a board for up to 4 races at once. Each race has its own tap pad, clock, last finish, undo, and **Hold to stop** (still a hold here, because the button sits on the tap pad). On one phone, tap **START**, then **Start another race** while races are still on the water. Hold **Hold to stop** on the race you want to end. Races with finishes go straight to History. A linked starter phone can also start the next race and see its finishes live, with a false-start cancel per race. In Video mode, one recording covers overlapping races, and each race gets its own short video cut from it. Turn the switch off to return to the normal screen.
 
 ### Start-line video (starter phone)
 
@@ -75,9 +77,11 @@ With **Film each start** on (under the starter's START), the starter phone's cam
 
 **Labs > Course** shows a satellite map with your position. Place the start line (two ends), the finish line (two ends) and buoys, either by standing at the spot and tapping **here** or by tapping the map. It then shows live distances: behind or over the start line, metres to go to the finish, and the distance to each buoy, each with the GPS give-or-take. **Share this course** sends a code; whoever receives it copies the message and taps **Load a course from the clipboard** to see the same marks. GPS is a few metres off, so this is for setting up and lining up, not for judging starts or finishes.
 
+After placing marks, tap **View course in camera** on an AR-capable iPhone. Hold the phone steady while it aligns, then point it at the water to see the green start, pink finish and orange buoys. Tap **Realign** if you move to a different spot. GPS and compass errors can shift the marks by several metres, and the camera view estimates water level at 1.5 m below the phone when you align.
+
 ### Trying the two-phone link on a Mac
 
-`bash scripts/two-phone-sim.sh` builds Dock Timer and opens two simulated iPhones in the Simulator app: **Finish phone** (Labs GPS tagging on) and **Start phone**, set about 500 m apart. Link them with the code and click START on the Start phone; the printed steps walk through it.
+`bash scripts/two-phone-sim.sh` rebuilds and opens a simulated **Start phone** so you can use your iPhone as the finish phone. Add `--both` to also open a simulated **Finish phone** with Labs GPS tagging on. The simulated phones are set about 500 m apart. The script prints each installed build and walks you through linking the phones.
 
 - **Photo finish** (video races): the picture under the neon line, frame after frame, laid side by side, so time runs left to right and each boat is a shape whose left edge is its bow reaching the line. Your finishes are marked in orange and the boats it found in green, lane by lane, ignoring brief flickers like paddle blades. Tap the picture to pick a moment and set a finish there. Covers 3 s before your first finish to 2 s after your last.
 - **Name the finishers:** pick a race, then tap names from the roster in finishing order; each fills the next unnamed finish. Share the named results as text.

@@ -39,7 +39,12 @@ struct ContentView: View {
     @State private var goNotice: String?
     @State private var showLink = false
     @State private var adjusting: ReviewTarget?
-
+    /// Video mode keeps only the seconds around the finishes (History > Video storage).
+    @AppStorage("trimVideo") private var trimVideo = true
+    /// The race whose video is still being saved.
+    @State private var savingRace: UUID?
+    /// Just after STOP the pad ignores touches, so a late tap for a boat can't start the next race.
+    @State private var padLocked = false
 
     var body: some View {
         GeometryReader { geo in
@@ -70,6 +75,7 @@ struct ContentView: View {
         .defersSystemGestures(on: .bottom)
         .sheet(isPresented: $showHistory) {
             HistoryView(timer: timer)
+                .environment(\.courseVideoRecorder, mode == .video ? camera : nil)
         }
         .fullScreenCover(item: $review) { target in
             VideoReviewView(timer: timer, raceID: target.id)
@@ -165,9 +171,11 @@ struct ContentView: View {
                         controlLabel("Reset", color: .gray).opacity(0.3)
                     }
                 case .running:
-                    // Hold, not tap, so a stray touch or a raindrop can't end the race.
-                    controlLabel("Hold to STOP", color: .red)
-                        .onLongPressGesture(minimumDuration: 0.6) { stopRace() }
+                    Button {
+                        stopRace()
+                    } label: {
+                        controlLabel("STOP", color: .red)
+                    }
                 case .stopped:
                     if let race = timer.current, race.video != nil || camera.isSaving {
                         Button {
@@ -178,12 +186,10 @@ struct ContentView: View {
                         .disabled(camera.isSaving)
                     }
                     Button {
-                        timer.reset()
+                        resetRace()
                     } label: {
                         controlLabel("Reset", color: .blue)
                     }
-                    // Resetting before the video is closed would lose it.
-                    .disabled(camera.isSaving)
                 }
             }
         }
@@ -360,27 +366,37 @@ struct ContentView: View {
     private func falseStart() {
         guard timer.phase == .running, timer.current?.splits.isEmpty ?? true else { return }
         if camera.isRecording {
-            camera.stopRecording { recording in
-                if let recording { Store.deleteVideo(recording.file) }
+            camera.stopRecording { recordings in
+                recordings.forEach { Store.deleteVideo($0.file) }
             }
         }
         timer.discardCurrent()
     }
 
+    /// Files the stopped race in History. A race still waiting for its video is kept even with no finishes.
+    private func resetRace() {
+        timer.reset(keepEmpty: timer.current.map { $0.id == savingRace } ?? false)
+    }
+
     private func stopRace() {
         timer.stop()
-        guard camera.isRecording else { return }
+        padLocked = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            padLocked = false
+        }
+        guard camera.isRecording, let race = timer.current else { return }
         // Video frames are placed on the race clock using the start as it stands now, after any
         // correction from the starter phone.
         let raceStart = timer.startTime
-        camera.stopRecording { recording in
-            guard let recording else { return }
+        let line = finishLine
+        let window = trimVideo ? VideoTrim.window(start: raceStart, finishes: race.splits) : nil
+        savingRace = race.id
+        camera.stopRecording(keep: [VideoRecorder.Keep(raceID: race.id, range: window)]) { recordings in
+            if savingRace == race.id { savingRace = nil }
+            guard let recording = recordings.first else { return }
             timer.attachVideo(raceID: recording.raceID, file: recording.file,
-                              start: recording.firstFrame - raceStart, line: finishLine)
-            // Straight to the finish frames, if that race is still the one on screen.
-            if timer.current?.id == recording.raceID {
-                review = ReviewTarget(id: recording.raceID)
-            }
+                              start: recording.firstFrame - raceStart, line: line)
         }
     }
 
@@ -475,22 +491,31 @@ struct ContentView: View {
         switch timer.phase {
         case .idle: label = "START"; color = .systemGreen
         case .running: label = "TAP"; color = .systemOrange
-        case .stopped: label = "STOPPED"; color = .systemGray
+        case .stopped: label = padLocked ? "STOPPED" : "START"; color = padLocked ? .systemGray : .systemGreen
         }
         return TapPad(color: color) { timestamp in
             handleTap(timestamp)
         }
         .overlay(
-            Text(label)
-                .font(.system(size: 64, weight: .black))
-                .foregroundColor(.black.opacity(0.7))
-                .allowsHitTesting(false)
+            VStack(spacing: 4) {
+                Text(label).font(.system(size: 64, weight: .black))
+                if timer.phase == .stopped, !padLocked {
+                    Text("next race").font(.title3.weight(.bold))
+                }
+            }
+            .foregroundColor(.black.opacity(0.7))
+            .allowsHitTesting(false)
         )
     }
 }
 
 extension ContentView {
     fileprivate func handleTap(_ timestamp: TimeInterval) {
+        if timer.phase == .stopped {
+            // One touch files the stopped race in History and starts the next.
+            guard !padLocked else { return }
+            resetRace()
+        }
         let starting = timer.phase == .idle
         timer.tap(eventUptime: timestamp)
         guard starting else { return }
@@ -536,7 +561,7 @@ extension ContentView {
         switch timer.phase {
         case .idle: label = "START"; tint = .green
         case .running: label = "TAP"; tint = .orange
-        case .stopped: label = "STOPPED"; tint = .gray
+        case .stopped: label = padLocked ? "STOPPED" : "START"; tint = padLocked ? .gray : .green
         }
         return TapPad(color: .clear) { timestamp in
             handleTap(timestamp)
@@ -544,11 +569,15 @@ extension ContentView {
         .liquidBackground(tint: tint, cornerRadius: 32)
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .overlay(
-            Text(label)
-                .font(.system(size: 56, weight: .black))
-                .foregroundColor(.white.opacity(0.85))
-                .shadow(color: .black.opacity(0.5), radius: 6)
-                .allowsHitTesting(false)
+            VStack(spacing: 2) {
+                Text(label).font(.system(size: 56, weight: .black))
+                if timer.phase == .stopped, !padLocked {
+                    Text("next race").font(.title3.weight(.bold))
+                }
+            }
+            .foregroundColor(.white.opacity(0.85))
+            .shadow(color: .black.opacity(0.5), radius: 6)
+            .allowsHitTesting(false)
         )
     }
 }
