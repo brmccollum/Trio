@@ -629,6 +629,18 @@ struct AdjustStartView: View {
                     .font(.footnote)
                     .foregroundColor(.orange)
             }
+            // The change only counts once it is applied; a big button so it isn't missed.
+            Button {
+                timer.adjustStart(raceID: raceID, by: delta)
+                dismiss()
+            } label: {
+                Text(abs(delta) < 0.0005 ? "Move the start to change the times"
+                     : String(format: "Apply: every time changes by %+.2f s", delta))
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(abs(delta) < 0.0005)
         }
         .padding()
     }

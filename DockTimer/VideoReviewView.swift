@@ -36,6 +36,13 @@ final class FrameScrubber: ObservableObject {
         return frames[i].seconds - frames[0].seconds + videoStart
     }
 
+    /// The race's start was moved (Start page): every frame's race time moves with it.
+    func moveStart(to videoStart: Double) {
+        guard videoStart != self.videoStart else { return }
+        self.videoStart = videoStart
+        objectWillChange.send()
+    }
+
     func load(url: URL, videoStart: Double, showing raceTime: Double?) {
         guard !isLoaded else { return }
         isLoaded = true
@@ -192,6 +199,10 @@ struct VideoReviewView: View {
     @State private var dragStartFrame: Int?
     @State private var zoom: CGFloat = 1
     @State private var zoomAtPinchStart: CGFloat = 1
+    /// Zoomed in, a drag slides the picture around instead of jogging frames.
+    @State private var pan: CGSize = .zero
+    @State private var panAtDragStart: CGSize?
+    @State private var areaSize: CGSize = .zero
     @State private var clip: ClipState = .idle
     @State private var shareItem: SharedClip?
     @State private var scrubbingTimeline = false
@@ -218,9 +229,23 @@ struct VideoReviewView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let race, let file = race.video {
-                VStack(spacing: 0) {
-                    videoArea(race, file: file)
-                    controls(race)
+                GeometryReader { screen in
+                    // On its side the picture keeps the full height and the controls go down the right.
+                    if screen.size.width > screen.size.height {
+                        HStack(spacing: 0) {
+                            videoArea(race, file: file)
+                            ScrollView { controls(race) }
+                                .frame(width: min(360, screen.size.width * 0.42))
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            videoArea(race, file: file)
+                            controls(race)
+                        }
+                    }
+                }
+                .onChange(of: race.videoStart) { start in
+                    scrubber.moveStart(to: start ?? 0)
                 }
                 .onAppear {
                     selected = race.splits.isEmpty ? nil : 0
@@ -254,6 +279,23 @@ struct VideoReviewView: View {
         )
     }
 
+    /// Where zooming is centred: the middle of the finish line, as a fraction of the video area.
+    private func zoomAnchor(_ race: Race) -> UnitPoint {
+        let rect = AVMakeRect(aspectRatio: scrubber.videoSize, insideRect: CGRect(origin: .zero, size: areaSize))
+        let mid = (race.line ?? defaultLine).midpoint
+        return UnitPoint(x: (rect.minX + rect.width * mid.x) / max(areaSize.width, 1),
+                         y: (rect.minY + rect.height * mid.y) / max(areaSize.height, 1))
+    }
+
+    /// Keeps a slide inside the zoomed picture, so it can't be dragged off the screen.
+    private func limited(_ wanted: CGSize, anchor: UnitPoint, in size: CGSize) -> CGSize {
+        guard zoom > 1 else { return .zero }
+        let extra = zoom - 1
+        return CGSize(
+            width: min(max(wanted.width, -(1 - anchor.x) * size.width * extra), anchor.x * size.width * extra),
+            height: min(max(wanted.height, -(1 - anchor.y) * size.height * extra), anchor.y * size.height * extra))
+    }
+
     private func videoArea(_ race: Race, file: String) -> some View {
         GeometryReader { geo in
             let rect = AVMakeRect(aspectRatio: scrubber.videoSize, insideRect: CGRect(origin: .zero, size: geo.size))
@@ -267,26 +309,46 @@ struct VideoReviewView: View {
                 FinishLineOverlay(line: lineBinding(race), videoSize: scrubber.videoSize, editable: zoom == 1)
             }
             .scaleEffect(zoom, anchor: anchor)
+            .offset(limited(pan, anchor: anchor, in: geo.size))
+            .onAppear { areaSize = geo.size }
+            .onChange(of: geo.size) { areaSize = $0 }
         }
         .clipped()
         .contentShape(Rectangle())
-        // Drag sideways to jog, about one frame per 6 points.
+        // Unzoomed: drag sideways to jog, about one frame per 6 points. Zoomed in: drag to slide the picture.
         .gesture(
             DragGesture(minimumDistance: 4)
                 .onChanged { drag in
-                    let start = dragStartFrame ?? scrubber.index
-                    dragStartFrame = start
-                    scrubber.show(frame: start + Int(drag.translation.width / 6))
+                    if zoom > 1 {
+                        let start = panAtDragStart ?? limited(pan, anchor: zoomAnchor(race), in: areaSize)
+                        panAtDragStart = start
+                        pan = limited(CGSize(width: start.width + drag.translation.width,
+                                             height: start.height + drag.translation.height),
+                                      anchor: zoomAnchor(race), in: areaSize)
+                    } else {
+                        let start = dragStartFrame ?? scrubber.index
+                        dragStartFrame = start
+                        scrubber.show(frame: start + Int(drag.translation.width / 6))
+                    }
                 }
-                .onEnded { _ in dragStartFrame = nil }
+                .onEnded { _ in
+                    dragStartFrame = nil
+                    panAtDragStart = nil
+                }
         )
         .simultaneousGesture(
             MagnificationGesture()
-                .onChanged { zoom = min(max(1, zoomAtPinchStart * $0), 8) }
+                .onChanged {
+                    zoom = min(max(1, zoomAtPinchStart * $0), 8)
+                    if zoom == 1 { pan = .zero }
+                }
                 .onEnded { _ in zoomAtPinchStart = zoom }
         )
         .onTapGesture(count: 2) {
-            withAnimation(.easeOut(duration: 0.2)) { zoom = zoom > 1 ? 1 : 3 }
+            withAnimation(.easeOut(duration: 0.2)) {
+                zoom = zoom > 1 ? 1 : 3
+                pan = .zero
+            }
             zoomAtPinchStart = zoom
         }
         .overlay {
