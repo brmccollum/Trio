@@ -111,6 +111,46 @@ struct VideoStorageView: View {
     @State private var confirmAll = false
     @State private var note: String?
     @State private var reviewing: ReviewID?
+    @State private var backedUp = Set(UserDefaults.standard.stringArray(forKey: "photosSaved") ?? [])
+    @State private var backupNote: String?
+
+    /// Video files not yet copied to Photos, oldest race first.
+    private var toBackUp: [(file: String, date: Date)] {
+        var seen = Set<String>()
+        return timer.history.sorted { $0.startedAt < $1.startedAt }.compactMap { race in
+            guard let file = race.video, !backedUp.contains(file), seen.insert(file).inserted,
+                  FileManager.default.fileExists(atPath: Store.videoURL(file).path) else { return nil }
+            return (file, race.startedAt)
+        }
+    }
+
+    private func backUp() {
+        let list = toBackUp
+        backupNote = nil
+        working = "Copying to Photos…"
+        Task {
+            var done = 0
+            var failure: String?
+            for item in list {
+                working = "Copying video \(done + 1) of \(list.count) to Photos…"
+                do {
+                    try await PhotoSaver.backUp(video: Store.videoURL(item.file), date: item.date)
+                    backedUp.insert(item.file)
+                    UserDefaults.standard.set(Array(backedUp), forKey: "photosSaved")
+                    done += 1
+                } catch {
+                    failure = error.localizedDescription
+                    break
+                }
+            }
+            if let failure {
+                backupNote = "Copied \(done) of \(list.count). Stopped: \(failure)"
+            } else {
+                backupNote = "Copied \(done) video\(done == 1 ? "" : "s") to Photos."
+            }
+            working = nil
+        }
+    }
 
     private struct ReviewID: Identifiable {
         let id: UUID
@@ -190,6 +230,24 @@ struct VideoStorageView: View {
                 if let note { Text(note).font(.footnote).foregroundColor(.secondary) }
             } footer: {
                 Text("What is cut away is deleted from this phone for good. If you send videos to your Mac, open Dock Timer on your Wi-Fi first and let them go across: the Mac then keeps the whole race.")
+            }
+            Section {
+                Button {
+                    backUp()
+                } label: {
+                    Label(toBackUp.isEmpty ? "All videos are in Photos" : "Copy \(toBackUp.count) video\(toBackUp.count == 1 ? "" : "s") to Photos",
+                          systemImage: "photo.on.rectangle.angled")
+                }
+                .disabled(working != nil || toBackUp.isEmpty)
+                if races.contains(where: canCut) {
+                    Text("Some videos are still whole races. Cut them first (above) to back up much smaller files.")
+                        .font(.footnote).foregroundColor(.orange)
+                }
+                if let backupNote { Text(backupNote).font(.footnote).foregroundColor(.secondary) }
+            } header: {
+                Text("Back up")
+            } footer: {
+                Text("Puts a copy of each race video in the Photos app, dated when the race was. From there iCloud Photos or the Google Photos app backs them up like any other video, privately to your own account. Each video is copied once; new ones show up here to copy. The copies have no sound.")
             }
             Section {
                 ForEach(races) { race in

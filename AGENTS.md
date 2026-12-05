@@ -77,6 +77,9 @@ WatchConnectivity as phone-clock times (offset measured by ping round trips); `D
 `ContentView.watchEvent` applies them. The fastlane lanes register and sign `<bundle>.watchkitapp` and pass
 `IOS_BUNDLE_ID` so the watch knows its companion. Seen only in simulators, never on a real watch or paired.
 
+Build 35: History > Video storage > Back up copies every race video to Photos once (`PhotoSaver.backUp`, file names
+remembered in UserDefaults `photosSaved`). Untested on a phone (the Photos prompt, large files).
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

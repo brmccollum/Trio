@@ -149,4 +149,18 @@ enum PhotoSaver {
             PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
         }
     }
+
+    /// Adds a copy of a race video to Photos, dated when the race was, so it sits in the right place there
+    /// and whatever backs up Photos (iCloud, Google Photos) picks it up.
+    static func backUp(video url: URL, date: Date) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            throw ClipExporter.Failure("Dock Timer isn't allowed to add to Photos. Turn it on in Settings > Dock Timer > Photos.")
+        }
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetCreationRequest.forAsset()
+            request.addResource(with: .video, fileURL: url, options: nil)
+            request.creationDate = date
+        }
+    }
 }
