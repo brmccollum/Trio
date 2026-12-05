@@ -86,6 +86,8 @@ struct HistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .font(.title3.weight(.bold))
+                        .buttonStyle(.borderedProminent)
                 }
                 ToolbarItem(placement: .cancellationAction) {
                     NavigationLink {
@@ -115,6 +117,14 @@ struct VideoStorageView: View {
     @State private var reviewing: ReviewID?
     @State private var backedUp = Set(UserDefaults.standard.stringArray(forKey: "photosSaved") ?? [])
     @State private var backupNote: String?
+    @State private var deleting: Race?
+
+    private func delete(_ race: Race) {
+        guard let file = race.video else { return }
+        timer.deleteVideo(file: file)
+        refresh()
+        note = "Video deleted."
+    }
 
     /// Video files not yet copied to Photos, oldest race first.
     private var toBackUp: [(file: String, date: Date)] {
@@ -268,14 +278,26 @@ struct VideoStorageView: View {
                                 .buttonStyle(.bordered)
                                 .disabled(working != nil)
                         }
+                        Button {
+                            deleting = race
+                        } label: {
+                            Image(systemName: "trash").font(.title3).frame(width: 40, height: 40)
+                        }
+                        .buttonStyle(.borderless)
+                        .tint(.red)
+                        .disabled(working != nil)
+                        .accessibilityLabel("Delete this video")
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { if working == nil { reviewing = ReviewID(id: race.id) } }
+                    .swipeActions {
+                        Button("Delete", role: .destructive) { delete(race) }
+                    }
                 }
             } header: {
                 Text("Biggest first")
             } footer: {
-                Text("Tap a race to open its video. A video with no finishes can't be cut until you add them there.")
+                Text("Tap a race to open its video. A video with no finishes can't be cut until you add them there. The bin (or a swipe left) deletes the video for good; the race keeps its times.")
             }
         }
         .navigationTitle("Video storage")
@@ -285,6 +307,11 @@ struct VideoStorageView: View {
         .confirmationDialog("Cut every race video down to its finishes? The rest of each video is deleted and can't be brought back.",
                             isPresented: $confirmAll, titleVisibility: .visible) {
             Button("Cut all videos", role: .destructive) { cut(only: nil) }
+        }
+        .confirmationDialog("Delete this video? The race keeps its times. The video can't be brought back.",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { race in
+            Button("Delete video", role: .destructive) { delete(race) }
         }
         .fullScreenCover(item: $reviewing) { target in
             VideoReviewView(timer: timer, raceID: target.id)

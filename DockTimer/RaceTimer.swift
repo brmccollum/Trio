@@ -350,6 +350,19 @@ final class RaceTimer: ObservableObject {
         save()
     }
 
+    /// Deletes one video file and takes it off every race that used it (History > Video storage).
+    /// The races keep their times; a race left with nothing at all (no finishes, no notes) goes too.
+    func deleteVideo(file: String) {
+        guard current?.video != file else { return }
+        for i in history.indices where history[i].video == file {
+            history[i].video = nil
+            history[i].videoStart = nil
+        }
+        Store.deleteVideo(file)
+        let empty = history.filter { !$0.isWorthKeeping }.map(\.id)
+        if empty.isEmpty { save() } else { deleteRaces(ids: empty) }
+    }
+
     // MARK: Video mode
 
     func race(id: UUID) -> Race? {

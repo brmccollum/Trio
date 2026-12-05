@@ -390,11 +390,11 @@ struct VideoReviewView: View {
     private func topBar(file: String) -> some View {
         HStack {
             Button("Done") { dismiss() }
-                .font(.headline)
+                .font(.title3.weight(.bold))
                 .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .liquidBackground(tint: .black, cornerRadius: 20)
+                .padding(.horizontal, 24)
+                .frame(height: 50)
+                .liquidBackground(tint: .black, cornerRadius: 25)
             Spacer()
             Button {
                 adjustingStart = true

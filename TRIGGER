@@ -1,1 +1,1 @@
-37 landscape race screen; a race is never dropped
+38 delete videos from Video storage; bigger Done buttons
