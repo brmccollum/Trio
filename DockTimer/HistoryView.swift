@@ -19,13 +19,15 @@ struct HistoryView: View {
                 }
             }
         } footer: {
-            Text("See every race video by size and cut them down to the finishes.")
+            Text("See every race video by size, cut them down to the finishes, and copy them to Photos.")
         }
     }
 
     var body: some View {
         NavigationStack {
             List {
+                storage
+                Section {
                 ForEach(timer.history) { race in
                     NavigationLink {
                         RaceDetailView(timer: timer, raceID: race.id)
@@ -54,7 +56,7 @@ struct HistoryView: View {
                 .onDelete { offsets in
                     timer.deleteRaces(ids: offsets.map { timer.history[$0].id })
                 }
-                storage
+                }
                 MacLinkSection(races: timer.history)
                 Section {
                     NavigationLink {
