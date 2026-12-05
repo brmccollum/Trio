@@ -94,6 +94,7 @@ struct ContentView: View {
         })
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             // The screen finishes turning a moment after the phone does.
+            syncFacing()
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 syncFacing()

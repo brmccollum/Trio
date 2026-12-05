@@ -50,6 +50,8 @@ The time shown on each frame is that frame's own capture time on the race clock,
 
 **A race is never dropped:** any race that ran for more than 3 seconds goes into History, even with no finishes and no video. If a video could not be saved, the screen says so after STOP, with the free space left on the phone.
 
+**Pictures in History:** a race with a video shows a small picture of its first finish. With several finishes the picture steps through them, about one a second, with the place number in the corner (first 8 finishes).
+
 **History > Video storage** lists every race video, biggest first, with the space each uses. **Keep only the finishes from now on** (on by default) is the cut described above; a race stopped with no taps keeps its whole video so you can still find the finishes in it. Turn it off to keep whole races (roughly a gigabyte for a four-minute race). **Cut all videos down to the finishes** does the same cut to videos already on the phone, or tap **Cut** on one race; what is cut away is gone for good. Tap a race to open its video, for example to add finishes to one that has none so it can be cut. **Copy videos to Photos** (same screen, under Back up) puts a copy of each race video in the Photos app, dated when the race was; iCloud Photos or the Google Photos app then backs them up privately to your own account. Cut first so the copies are small. Each video is copied once. The **bin** beside a video (or a swipe left) deletes that video for good; the race keeps its times.
 
 ## Listen for Go (radio starts)

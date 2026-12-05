@@ -32,6 +32,8 @@ struct HistoryView: View {
                     NavigationLink {
                         RaceDetailView(timer: timer, raceID: race.id)
                     } label: {
+                        HStack(spacing: 12) {
+                        if race.video != nil { FinishThumb(race: race) }
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text(race.label)
@@ -50,6 +52,7 @@ struct HistoryView: View {
                                     .foregroundColor(.secondary)
                                     .lineLimit(2)
                             }
+                        }
                         }
                     }
                 }
@@ -101,6 +104,86 @@ struct HistoryView: View {
                 }
             }
         }
+    }
+}
+
+/// A small picture of a race's finishes from its video: the first finish, then each of the others in turn.
+struct FinishThumb: View {
+    let race: Race
+    @State private var frames: [UIImage] = []
+    @State private var showing = 0
+
+    private static let cache = NSCache<NSString, UIImage>()
+    private static let most = 8
+
+    /// Where in the video each finish is (the first few), or the start of the video if there are none.
+    private var moments: [Double] {
+        let start = race.videoStart ?? 0
+        let finishes = race.splits.prefix(Self.most).map { max(0, $0 - start) }
+        return finishes.isEmpty ? [0] : Array(finishes)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if frames.isEmpty {
+                Color.gray.opacity(0.25)
+                Image(systemName: "video").foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Image(uiImage: frames[min(showing, frames.count - 1)])
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 76, height: 76)
+                    .clipped()
+                if frames.count > 1 {
+                    Text("\(min(showing, frames.count - 1) + 1)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.black.opacity(0.6))
+                        .clipShape(Capsule())
+                        .padding(3)
+                }
+            }
+        }
+        .frame(width: 76, height: 76)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .task(id: "\(race.video ?? "") \(moments)") { await load() }
+        .onReceive(Timer.publish(every: 0.9, on: .main, in: .common).autoconnect()) { _ in
+            if frames.count > 1 { showing = (showing + 1) % frames.count }
+        }
+    }
+
+    private func load() async {
+        guard let file = race.video else { return }
+        let times = moments
+        var found: [UIImage] = []
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: Store.videoURL(file)))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 320, height: 320)
+        generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 60)
+        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 60)
+        for time in times {
+            if Task.isCancelled { return }
+            let key = "\(file) \(Int((time * 100).rounded()))" as NSString
+            if let image = Self.cache.object(forKey: key) {
+                found.append(image)
+                continue
+            }
+            let image: UIImage? = await withCheckedContinuation { done in
+                generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: CMTime(seconds: time, preferredTimescale: 600))]) { _, picture, _, _, _ in
+                    done.resume(returning: picture.map { UIImage(cgImage: $0) })
+                }
+            }
+            if let image {
+                Self.cache.setObject(image, forKey: key)
+                found.append(image)
+                frames = found
+            }
+        }
+        frames = found
+        showing = 0
     }
 }
 

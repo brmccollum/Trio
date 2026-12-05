@@ -1,1 +1,1 @@
-38 delete videos from Video storage; bigger Done buttons
+39 finish pictures in History
