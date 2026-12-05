@@ -154,6 +154,8 @@ struct ContentView: View {
             // The mode can change mid-race. Filming carries on behind the stopwatch (stopPreview never
             // cuts a recording), and a race started on the stopwatch is filmed from the switch to Video.
             if newMode == .video { camera.startPreview() } else { camera.stopPreview() }
+            // Filming pauses while the stopwatch is showing and picks up again in Video.
+            camera.setPaused(newMode != .video)
             filmIfRacing()
             updateListening()
         }
@@ -191,7 +193,7 @@ struct ContentView: View {
                 LinkStatus(link: link)
             }
             if mode == .stopwatch, camera.isRecording {
-                Text("● still filming. Switch to Video to see the camera.")
+                Text("Ⅱ filming paused. Switch to Video to film again.")
                     .font(.caption.weight(.bold))
                     .foregroundColor(.red)
             }
@@ -531,6 +533,10 @@ struct ContentView: View {
             guard let recording = recordings.first else { return }
             timer.attachVideo(raceID: recording.raceID, file: recording.file,
                               start: recording.firstFrame - raceStart, line: line)
+            // Straight to the video to check the finishes, unless the next race has already started.
+            if timer.phase == .stopped, timer.current?.id == race.id, review == nil, !showHistory {
+                review = ReviewTarget(id: race.id)
+            }
         }
         // The camera was kept on behind the stopwatch only for this recording.
         if mode != .video { camera.stopPreview() }
@@ -547,9 +553,11 @@ struct ContentView: View {
 
     private var splitList: some View {
         let splits = timer.current?.splits ?? []
+        let names = timer.current?.ledgerNames ?? []
         return List {
             ForEach(Array(splits.enumerated()).reversed(), id: \.offset) { index, time in
-                SplitRow(place: index + 1, time: time, previous: index > 0 ? splits[index - 1] : nil)
+                SplitRow(place: index + 1, time: time, previous: index > 0 ? splits[index - 1] : nil,
+                         name: index < names.count ? names[index] : "")
             }
             .onDelete { offsets in
                 // Rows are shown newest-first, so map back to positions in the array.
@@ -728,6 +736,7 @@ struct SplitRow: View {
     let place: Int
     let time: Double
     let previous: Double?
+    var name = ""
 
     var body: some View {
         HStack {
@@ -736,6 +745,12 @@ struct SplitRow: View {
                 .frame(minWidth: 44, alignment: .leading)
             Text(formatTime(time))
                 .font(.system(size: 32, weight: .semibold, design: .monospaced))
+            if !name.isEmpty {
+                Text(name)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
             Spacer()
             if let previous {
                 // Gap to the boat ahead, computed from the displayed hundredths so the numbers add up.

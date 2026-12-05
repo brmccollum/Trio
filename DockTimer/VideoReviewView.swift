@@ -600,19 +600,20 @@ struct VideoReviewView: View {
         let heard = race.racers ?? []
         let all = heard + Roster.names(rosterStored).filter { !heard.contains($0) }
         if let selected, race.splits.indices.contains(selected), !all.isEmpty {
-            let used = Set(race.names ?? [])
+            let ledger = race.ledgerNames
+            let used = Set(ledger)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     Text("#\(selected + 1) is")
                         .font(.footnote.weight(.semibold))
                         .foregroundColor(.gray)
-                    ForEach(all.filter { !used.contains($0) || $0 == race.nameAt(selected) }, id: \.self) { name in
-                        let mine = race.nameAt(selected) == name
+                    ForEach(all.filter { !used.contains($0) || $0 == ledger[selected] }, id: \.self) { name in
+                        let mine = ledger[selected] == name
                         Button {
                             timer.setName(raceID: raceID, index: selected, name: mine ? "" : name)
                             guard !mine, let now = timer.race(id: raceID) else { return }
                             // On to the next finish without a name.
-                            if let next = now.splits.indices.first(where: { $0 > selected && now.nameAt($0).isEmpty }) {
+                            if let next = now.splits.indices.first(where: { $0 > selected && now.ledgerNames[$0].isEmpty }) {
                                 self.selected = next
                                 scrubber.show(raceTime: now.splits[next])
                             }
@@ -688,7 +689,7 @@ struct VideoReviewView: View {
                         selected = index
                         scrubber.show(raceTime: time)
                     } label: {
-                        Text("\(index + 1)  \(formatTime(time))" + (race.nameAt(index).isEmpty ? "" : "  \(race.nameAt(index))"))
+                        Text("\(index + 1)  \(formatTime(time))" + (race.ledgerNames[index].isEmpty ? "" : "  \(race.ledgerNames[index])"))
                             .font(.system(size: 17, weight: .bold, design: .monospaced))
                             .foregroundColor(selected == index ? .black : .white)
                             .padding(.horizontal, 12)

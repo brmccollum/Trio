@@ -88,7 +88,7 @@ struct LabsView: View {
         } header: {
             Text("Voice notes")
         } footer: {
-            Text("While a race is running the phone listens to you. Say \"race three\" (or \"heat three\") to title the race. Say names from your roster to list who is in it; a first name is enough unless two paddlers share it. Say \"add\" then a name for someone not on the roster, and \"scratch\" then a name to take one back out. Names are listed as in the race, not as the finish order. Asks for the microphone and speech recognition the first time. With several races at once, what you say goes to the newest race.")
+            Text("While a race is running the phone listens to you. Say \"race three\" (or \"heat three\") to title the race. Say names from your roster to list who is in it; a first name is enough unless two paddlers share it. Say \"add\" then a name for someone not on the roster, and \"scratch\" then a name to take one back out. The names go onto the finish list in the order you say them. Asks for the microphone and speech recognition the first time. With several races at once, what you say goes to the newest race.")
         }
     }
 }
@@ -543,8 +543,7 @@ struct NameFinishersView: View {
     }
 
     private func padded(_ race: Race) -> [String] {
-        let names = race.names ?? []
-        return (0..<race.splits.count).map { $0 < names.count ? names[$0] : "" }
+        race.ledgerNames
     }
 
     private func set(_ race: Race, _ index: Int, _ name: String) {

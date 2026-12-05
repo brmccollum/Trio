@@ -59,7 +59,16 @@ extension Race {
     /// Each finish with its paddler's name ("" when not named), so a name stays with its time
     /// when finishes are moved, added or deleted.
     var namedFinishes: [(time: Double, name: String)] {
-        splits.enumerated().map { ($0.element, nameAt($0.offset)) }
+        let names = ledgerNames
+        return splits.enumerated().map { ($0.element, names[$0.offset]) }
+    }
+
+    /// The name beside each finish: the one put there by hand, otherwise the names said out loud during
+    /// the race (voice notes), in the order they were said.
+    var ledgerNames: [String] {
+        let given = splits.indices.map(nameAt)
+        var said = (racers ?? []).filter { !given.contains($0) }
+        return given.map { $0.isEmpty && !said.isEmpty ? said.removeFirst() : $0 }
     }
 
     func nameAt(_ index: Int) -> String {
@@ -281,6 +290,8 @@ final class RaceTimer: ObservableObject {
         stoppedElapsed = Clock.continuous() - startTime
         phase = .stopped
         current?.tappedSplits = current?.splits
+        // Names said during the race go onto the finishes, in the order they were said.
+        if let names = current?.ledgerNames, names.contains(where: { !$0.isEmpty }) { current?.names = names }
         save()
     }
 

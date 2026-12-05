@@ -100,6 +100,8 @@ final class HeatBoard: ObservableObject {
         guard let i = heats.firstIndex(where: { $0.id == heatID }) else { return nil }
         var heat = heats.remove(at: i)
         heat.race.tappedSplits = heat.race.splits
+        let names = heat.race.ledgerNames
+        if names.contains(where: { !$0.isEmpty }) { heat.race.names = names }
         if keepEvenIfEmpty || heat.race.isWorthKeeping { timer.archive(heat.race) }
         onDone?(heat)
         return heat

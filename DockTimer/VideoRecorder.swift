@@ -63,6 +63,13 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
         }
     }
     private var active: Active?
+    /// Frames are left out of the recording while this is set (used only on the camera queue).
+    private var paused = false
+
+    /// Leaves a gap in the recording until un-paused. The frames either side keep their true times.
+    func setPaused(_ value: Bool) {
+        queue.async { self.paused = value }
+    }
 
     // MARK: Preview
 
@@ -279,7 +286,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let active, active.writer.status == .writing else { return }
+        guard let active, active.writer.status == .writing, !paused else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         if active.firstFrame == nil {
             // The movie's time zero is this frame. Note it on the race clock's timebase via the touch clock.

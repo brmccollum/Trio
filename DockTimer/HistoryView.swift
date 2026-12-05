@@ -277,7 +277,10 @@ struct RaceDetailView: View {
     }
 
     private func shareText(_ race: Race) -> String {
-        let lines = race.splits.enumerated().map { "\($0.offset + 1)  \(formatTime($0.element))" }
+        let names = race.ledgerNames
+        let lines = race.splits.enumerated().map {
+            "\($0.offset + 1)  \(formatTime($0.element))" + (names[$0.offset].isEmpty ? "" : "  \(names[$0.offset])")
+        }
         return ([title(race)] + lines).joined(separator: "\n")
     }
 
@@ -319,7 +322,8 @@ struct RaceDetailView: View {
                 .font(.footnote.weight(.semibold))
             }
             ForEach(Array(race.splits.enumerated()), id: \.offset) { index, time in
-                SplitRow(place: index + 1, time: time, previous: index > 0 ? race.splits[index - 1] : nil)
+                SplitRow(place: index + 1, time: time, previous: index > 0 ? race.splits[index - 1] : nil,
+                         name: race.ledgerNames[index])
             }
         }
         .listStyle(.plain)
