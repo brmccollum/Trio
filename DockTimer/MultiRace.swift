@@ -140,6 +140,7 @@ struct MultiRaceBoard: View {
     /// Races being filmed in the current recording, with their starts.
     @State private var filming: [(id: UUID, start: Double)] = []
     @AppStorage("trimVideo") private var trimVideo = true
+    @AppStorage("labsMultiRace") private var labsMultiRace = true
 
     private static let tints: [Color] = [.orange, .cyan, .purple, .green]
 
@@ -175,6 +176,14 @@ struct MultiRaceBoard: View {
                         .font(.title3)
                         .foregroundColor(link.role == .finish ? (link.peerLinked ? .green : .orange) : .accentColor)
                 }
+                // One tap back to the single-race screen.
+                Button {
+                    labsMultiRace = false
+                } label: {
+                    Image(systemName: "square.grid.2x2.fill").font(.title3).foregroundColor(.purple)
+                }
+                .disabled(!board.heats.isEmpty)
+                .accessibilityLabel("Switch back to one race")
                 Button("History") { showHistory = true }
                     .disabled(!board.heats.isEmpty)
             }

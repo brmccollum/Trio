@@ -174,6 +174,17 @@ struct ContentView: View {
                         .foregroundColor(link.role == .finish ? (link.peerLinked ? .green : .orange) : .accentColor)
                 }
                 .accessibilityLabel("Link a starter phone")
+                if labsOn {
+                    // One tap to the multi-race board and back (same switch as in Labs).
+                    Button {
+                        if timer.phase == .stopped { resetRace() }
+                        labsMultiRace = true
+                    } label: {
+                        Image(systemName: "square.grid.2x2").font(.title3)
+                    }
+                    .disabled(timer.phase == .running)
+                    .accessibilityLabel("Switch to several races at once")
+                }
             }
             if link.role == .finish {
                 LinkStatus(link: link)
