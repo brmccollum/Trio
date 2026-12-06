@@ -233,6 +233,8 @@ struct ContentView: View {
             .padding(.vertical, 4)
             .liquidBackground(tint: .black, cornerRadius: 12)
             .opacity(showsRaceLines ? 1 : 0)
+            // Below the camera's "REC 240 fps" badge, which sits right under the bar.
+            .padding(.top, 34)
         }
     }
 
@@ -243,7 +245,7 @@ struct ContentView: View {
                 header
                 splitList
             }
-            .frame(width: min(320, size.width * 0.4))
+            .frame(width: min(380, size.width * 0.46))
             pad
         }
     }
@@ -254,8 +256,10 @@ struct ContentView: View {
 
     /// Whether there is anything to say under the sideways bar (an empty glass box would just hide water).
     private var showsRaceLines: Bool {
-        voiceNotes || link.role == .finish || goNotice != nil || (timer.recovered && timer.phase == .running)
-            || (timer.phase != .idle && timer.current != nil)
+        if voiceNotes || link.role == .finish || (timer.recovered && timer.phase == .running) { return true }
+        guard let race = timer.current, timer.phase != .idle else { return false }
+        return race.heardGo == true || race.linkedStart == true || (race.startAdjust ?? 0) != 0
+            || timer.phase == .stopped || goNotice != nil
     }
 
     private var turnKey: String { "\(mayTurn) \(timer.phase == .running) \(camera.isRecording)" }
@@ -929,6 +933,9 @@ struct SplitRow: View {
                 .frame(minWidth: 44, alignment: .leading)
             Text(formatTime(time))
                 .font(.system(size: 32, weight: .semibold, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .layoutPriority(1)
             if !name.isEmpty {
                 Text(name)
                     .font(.title3.weight(.semibold))
@@ -941,6 +948,8 @@ struct SplitRow: View {
                 let gap = centiseconds(time) - centiseconds(previous)
                 Text(String(format: "+%d.%02d", gap / 100, gap % 100))
                     .font(.system(size: 22, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .foregroundColor(.secondary)
             }
         }

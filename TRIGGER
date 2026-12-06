@@ -1,1 +1,1 @@
-40 sideways Video screen rebuilt: full-screen camera, thin bar
+41 full-screen camera with glass controls; review pan, landscape, start fix

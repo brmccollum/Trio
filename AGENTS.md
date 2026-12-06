@@ -86,6 +86,14 @@ via `VideoRecorder.setOrientation` (writer transform and preview connection). La
 camera picture and the recorded video's way up are untested on a phone (landscapeRight = identity is the assumption).
 Also: `RaceTimer.keeps` files any stopped race over 3 s, and STOP reports a video that failed to save.
 
+Build 41: Video mode is the camera full-bleed with glass controls over it in both orientations (one camera view,
+`ContentView` body; `landscapeBar` sideways). Sheets rotate freely; only the multi-race board and starter screen
+are held upright (`mayTurn`). History thumbnails come from key frames via `ThumbMaker` (disk cache): exact 240 fps
+frames per row are the suspected cause of a heat/freeze report. Review: pan when zoomed, sideways layout,
+`FrameScrubber.moveStart`. Simulator UI tests live in `uitests/` (separate xcodegen project, drives the installed
+app; `zsh runtest.sh Scen|Rot|Hist|Multi/testBoard|Multi/testReview|Voice`; app launch argument `-fakeCamera`
+fakes a ready camera in the simulator). `simctl defaults write` does not reach the sandboxed app; see `reset.sh`.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

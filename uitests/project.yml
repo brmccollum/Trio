@@ -1,0 +1,12 @@
+name: DockUITests
+options:
+  bundleIdPrefix: com.example.uitests
+targets:
+  DockUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Tests]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: com.example.uitests.DockUITests

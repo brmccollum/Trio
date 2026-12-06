@@ -20,6 +20,14 @@ enum OrientationLock {
             }
             if new == .portrait {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+            } else if new == .allButUpsideDown {
+                // Free to turn again: go to the way the phone is actually being held.
+                // (The phone's "landscape left" is the screen's "landscape right".)
+                switch UIDevice.current.orientation {
+                case .landscapeLeft: scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+                case .landscapeRight: scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeLeft)) { _ in }
+                default: break
+                }
             }
         }
     }
