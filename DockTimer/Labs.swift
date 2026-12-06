@@ -330,16 +330,116 @@ struct PhotoFinishView: View {
 
 // MARK: - Names
 
-/// The roster, one name per line, kept on the phone.
+/// One paddler on the roster. The group number is optional.
+struct Paddler: Identifiable, Equatable {
+    var name: String
+    var group: Int?
+    var id: String { name }
+
+    var lastName: String { name.split(separator: " ").last.map(String.init) ?? name }
+}
+
+/// The roster, one paddler per line, kept on the phone. A line is the name, or the name, a tab and a
+/// group number. Builds before 42 wrote the name alone.
 enum Roster {
+    static func entries(_ stored: String) -> [Paddler] {
+        var seen = Set<String>()
+        return stored.split(separator: "\n").compactMap { line -> Paddler? in
+            let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
+            let name = (parts.first ?? "").trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, seen.insert(name).inserted else { return nil }
+            let group = parts.count > 1 ? Int(parts[1].trimmingCharacters(in: .whitespaces)) : nil
+            return Paddler(name: name, group: group)
+        }
+    }
+
     static func names(_ stored: String) -> [String] {
-        stored.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        entries(stored).map(\.name)
+    }
+
+    static func store(_ list: [Paddler]) -> String {
+        list.map { paddler in paddler.group.map { "\(paddler.name)\t\($0)" } ?? paddler.name }.joined(separator: "\n")
+    }
+
+    /// A pasted list: one paddler per line, with an optional group number after a comma or a tab
+    /// ("Ava Smith, 2"). "Group 2" and "G2" are read as 2.
+    static func parse(_ text: String) -> [Paddler] {
+        var out: [Paddler] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            var pieces = raw.split(whereSeparator: { $0 == "," || $0 == "\t" })
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard !pieces.isEmpty else { continue }
+            var group: Int?
+            if pieces.count > 1, let last = pieces.last {
+                let digits = last.filter(\.isNumber)
+                let rest = last.lowercased().filter(\.isLetter)
+                if let number = Int(digits), ["", "g", "group", "grp"].contains(rest) {
+                    group = number
+                    pieces.removeLast()
+                }
+            }
+            let name = pieces.joined(separator: ", ")
+            if !name.isEmpty, !out.contains(where: { $0.name == name }) {
+                out.append(Paddler(name: name, group: group))
+            }
+        }
+        return out
+    }
+
+    /// Adds new paddlers at the end; one already on the roster only takes a group from the new list.
+    static func merge(_ stored: String, adding: [Paddler]) -> String {
+        var list = entries(stored)
+        for paddler in adding {
+            if let at = list.firstIndex(where: { $0.name.caseInsensitiveCompare(paddler.name) == .orderedSame }) {
+                if let group = paddler.group { list[at].group = group }
+            } else {
+                list.append(paddler)
+            }
+        }
+        return store(list)
+    }
+
+    /// A roster link (`docktimer://roster?d=...`, the list as base64) merged into the roster.
+    /// Returns how many names the link held, or nil if it is not a roster link.
+    @discardableResult
+    static func load(_ url: URL) -> Int? {
+        guard url.scheme == "docktimer", url.host == "roster",
+              let item = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "d" })?.value else { return nil }
+        var base = item.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while base.count % 4 != 0 { base += "=" }
+        guard let data = Data(base64Encoded: base), let text = String(data: data, encoding: .utf8) else { return nil }
+        let list = parse(text)
+        let defaults = UserDefaults.standard
+        defaults.set(merge(defaults.string(forKey: "roster") ?? "", adding: list), forKey: "roster")
+        return list.count
+    }
+
+    enum Order { case firstName, lastName, group }
+
+    static func sorted(_ list: [Paddler], by order: Order) -> [Paddler] {
+        func before(_ a: String, _ b: String) -> Bool { a.localizedCaseInsensitiveCompare(b) == .orderedAscending }
+        switch order {
+        case .firstName:
+            return list.sorted { before($0.name, $1.name) }
+        case .lastName:
+            return list.sorted { $0.lastName == $1.lastName ? before($0.name, $1.name) : before($0.lastName, $1.lastName) }
+        case .group:
+            return list.sorted {
+                let a = $0.group ?? Int.max, b = $1.group ?? Int.max
+                return a == b ? before($0.name, $1.name) : a < b
+            }
+        }
     }
 }
 
 struct RosterView: View {
     @AppStorage("roster") private var stored = ""
     @State private var newName = ""
+    @State private var editing: Paddler?
+    @State private var pasting = false
+
+    private var list: [Paddler] { Roster.entries(stored) }
 
     var body: some View {
         List {
@@ -350,28 +450,203 @@ struct RosterView: View {
                     Button("Add", action: add)
                         .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+                Button {
+                    pasting = true
+                } label: {
+                    Label("Paste a list", systemImage: "doc.on.clipboard")
+                }
+            } footer: {
+                Text("Tap a name to change it. Tap the group badge to set a group number. Sort from the top right; Edit lets you drag names into your own order.")
             }
-            Section("\(Roster.names(stored).count) paddlers") {
-                ForEach(Roster.names(stored), id: \.self) { name in
-                    Text(name)
+            Section("\(list.count) paddlers") {
+                ForEach(list) { paddler in
+                    HStack {
+                        Button {
+                            editing = paddler
+                        } label: {
+                            Text(paddler.name)
+                                .foregroundColor(.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Menu {
+                            Button("No group") { setGroup(paddler, nil) }
+                            ForEach(1...9, id: \.self) { number in
+                                Button("Group \(number)") { setGroup(paddler, number) }
+                            }
+                        } label: {
+                            GroupBadge(group: paddler.group)
+                        }
+                    }
                 }
                 .onDelete { offsets in
-                    var names = Roster.names(stored)
+                    var names = list
                     names.remove(atOffsets: offsets)
-                    stored = names.joined(separator: "\n")
+                    stored = Roster.store(names)
+                }
+                .onMove { from, to in
+                    var names = list
+                    names.move(fromOffsets: from, toOffset: to)
+                    stored = Roster.store(names)
                 }
             }
         }
         .navigationTitle("Roster")
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu {
+                    Button("First name, A to Z") { sort(.firstName) }
+                    Button("Last name, A to Z") { sort(.lastName) }
+                    Button("Group, then name") { sort(.group) }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+                EditButton()
+            }
+        }
+        .sheet(item: $editing) { paddler in
+            PaddlerEditor(paddler: paddler) { changed in
+                var names = list
+                guard let at = names.firstIndex(where: { $0.name == paddler.name }) else { return }
+                if let changed {
+                    // A new name that is already on the roster would make two of them: keep the old name.
+                    let taken = names.contains { $0.name == changed.name && $0.name != paddler.name }
+                    names[at] = taken ? Paddler(name: paddler.name, group: changed.group) : changed
+                } else {
+                    names.remove(at: at)
+                }
+                stored = Roster.store(names)
+            }
+        }
+        .sheet(isPresented: $pasting) {
+            PasteRoster { text in
+                stored = Roster.merge(stored, adding: Roster.parse(text))
+            }
+        }
     }
 
     private func add() {
-        let name = newName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        var names = Roster.names(stored)
-        if !names.contains(name) { names.append(name) }
-        stored = names.joined(separator: "\n")
+        let added = Roster.parse(newName)
+        guard !added.isEmpty else { return }
+        stored = Roster.merge(stored, adding: added)
         newName = ""
+    }
+
+    private func setGroup(_ paddler: Paddler, _ group: Int?) {
+        var names = list
+        guard let at = names.firstIndex(where: { $0.name == paddler.name }) else { return }
+        names[at].group = group
+        stored = Roster.store(names)
+    }
+
+    private func sort(_ order: Roster.Order) {
+        stored = Roster.store(Roster.sorted(list, by: order))
+    }
+}
+
+/// The small group number shown beside a name.
+struct GroupBadge: View {
+    let group: Int?
+
+    var body: some View {
+        Text(group.map { "G\($0)" } ?? "Group")
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(group == nil ? .secondary : .white)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 52, minHeight: 32)
+            .background(group == nil ? Color.gray.opacity(0.15) : Color.accentColor)
+            .clipShape(Capsule())
+    }
+}
+
+/// Change one paddler's name or group, or take them off the roster.
+private struct PaddlerEditor: View {
+    let paddler: Paddler
+    /// The changed paddler, or nil to delete.
+    let done: (Paddler?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var group = 0
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("Name", text: $name)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                }
+                Section("Group") {
+                    Picker("Group", selection: $group) {
+                        Text("No group").tag(0)
+                        ForEach(1...9, id: \.self) { Text("Group \($0)").tag($0) }
+                    }
+                }
+                Section {
+                    Button("Take off the roster", role: .destructive) {
+                        done(nil)
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("Edit paddler")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let clean = name.replacingOccurrences(of: "\t", with: " ").trimmingCharacters(in: .whitespaces)
+                        done(Paddler(name: clean.isEmpty ? paddler.name : clean, group: group == 0 ? nil : group))
+                        dismiss()
+                    }
+                    .font(.headline)
+                }
+            }
+            .onAppear {
+                name = paddler.name
+                group = paddler.group ?? 0
+            }
+        }
+    }
+}
+
+/// Paste many names at once, one per line, with an optional group number after a comma.
+private struct PasteRoster: View {
+    let done: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("One paddler per line. Put a group number after a comma if you want one: \"Ava Smith, 2\". Names already on the roster are not added twice.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                TextEditor(text: $text)
+                    .autocorrectionDisabled()
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.4)))
+                Button {
+                    text = UIPasteboard.general.string ?? text
+                } label: {
+                    Label("Paste from the clipboard", systemImage: "doc.on.clipboard")
+                }
+            }
+            .padding()
+            .navigationTitle("Paste a list")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add \(Roster.parse(text).count)") {
+                        done(text)
+                        dismiss()
+                    }
+                    .font(.headline)
+                    .disabled(Roster.parse(text).isEmpty)
+                }
+            }
+        }
     }
 }
 
@@ -454,6 +729,8 @@ struct NameFinishersView: View {
     let raceID: UUID
     @AppStorage("roster") private var stored = ""
     @State private var selected = 0
+    /// Show only this group's names in the grid; nil shows everyone.
+    @State private var onlyGroup: Int?
 
     var body: some View {
         if let race = timer.race(id: raceID) {
@@ -494,6 +771,15 @@ struct NameFinishersView: View {
                     }
                     if Roster.names(stored).isEmpty {
                         NavigationLink("Add names to the roster first") { RosterView() }
+                    }
+                    let groups = Set(Roster.entries(stored).compactMap(\.group)).sorted()
+                    if !groups.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                groupChip("All", nil)
+                                ForEach(groups, id: \.self) { groupChip("Group \($0)", $0) }
+                            }
+                        }
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
                         ForEach(rosterOrder(race), id: \.self) { name in
@@ -537,9 +823,24 @@ struct NameFinishersView: View {
 
     /// The roster with the names heard during this race first.
     private func rosterOrder(_ race: Race) -> [String] {
-        let roster = Roster.names(stored)
+        let roster = Roster.entries(stored).filter { onlyGroup == nil || $0.group == onlyGroup }.map(\.name)
         let heard = (race.racers ?? []).filter(roster.contains)
         return heard + roster.filter { !heard.contains($0) }
+    }
+
+    private func groupChip(_ title: String, _ group: Int?) -> some View {
+        Button {
+            onlyGroup = group
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .foregroundColor(onlyGroup == group ? .white : .primary)
+                .background(onlyGroup == group ? Color.accentColor : Color.gray.opacity(0.15))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func padded(_ race: Race) -> [String] {

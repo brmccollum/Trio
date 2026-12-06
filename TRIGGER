@@ -1,1 +1,1 @@
-41 full-screen camera with glass controls; review pan, landscape, start fix
+42 roster: edit names, sort, group numbers, paste a list, roster QR link

@@ -10,6 +10,7 @@
 		3A6586FE486B77F3191CD09B /* Multi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84288BFD4DBB6D346413DD54 /* Multi.swift */; };
 		4CC1062437E94EE3FD854584 /* Scen.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFBB7411AC7D187A54CFE0E3 /* Scen.swift */; };
 		54C4174A70D4469E1C78C249 /* Rot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5264656A72E8FB47DFF3C27 /* Rot.swift */; };
+		579EB4C6756AD1F2A2DED5E5 /* RosterT.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF466C7185740CDEF57DBE41 /* RosterT.swift */; };
 		58C3F73D889DBA1B789E9961 /* Hist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A9AB94CEE732800DEDCD0E0 /* Hist.swift */; };
 		5BD558F8770C20FF532E0102 /* Probe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBE99CBBE94200A4FB24DE5F /* Probe.swift */; };
 		BA1F0F941CE8C39B7D206617 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FDA3247E8D1784000F743A7 /* Voice.swift */; };
@@ -22,6 +23,7 @@
 		8F0B737E296DC9ED31B2B5BD /* DockUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DockUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B5264656A72E8FB47DFF3C27 /* Rot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rot.swift; sourceTree = "<group>"; };
 		CBE99CBBE94200A4FB24DE5F /* Probe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Probe.swift; sourceTree = "<group>"; };
+		EF466C7185740CDEF57DBE41 /* RosterT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RosterT.swift; sourceTree = "<group>"; };
 		EFBB7411AC7D187A54CFE0E3 /* Scen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scen.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -40,6 +42,7 @@
 				6A9AB94CEE732800DEDCD0E0 /* Hist.swift */,
 				84288BFD4DBB6D346413DD54 /* Multi.swift */,
 				CBE99CBBE94200A4FB24DE5F /* Probe.swift */,
+				EF466C7185740CDEF57DBE41 /* RosterT.swift */,
 				B5264656A72E8FB47DFF3C27 /* Rot.swift */,
 				EFBB7411AC7D187A54CFE0E3 /* Scen.swift */,
 				0FDA3247E8D1784000F743A7 /* Voice.swift */,
@@ -113,6 +116,7 @@
 				58C3F73D889DBA1B789E9961 /* Hist.swift in Sources */,
 				3A6586FE486B77F3191CD09B /* Multi.swift in Sources */,
 				5BD558F8770C20FF532E0102 /* Probe.swift in Sources */,
+				579EB4C6756AD1F2A2DED5E5 /* RosterT.swift in Sources */,
 				54C4174A70D4469E1C78C249 /* Rot.swift in Sources */,
 				4CC1062437E94EE3FD854584 /* Scen.swift in Sources */,
 				BA1F0F941CE8C39B7D206617 /* Voice.swift in Sources */,

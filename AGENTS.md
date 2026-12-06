@@ -94,6 +94,14 @@ frames per row are the suspected cause of a heat/freeze report. Review: pan when
 app; `zsh runtest.sh Scen|Rot|Hist|Multi/testBoard|Multi/testReview|Voice`; app launch argument `-fakeCamera`
 fakes a ready camera in the simulator). `simctl defaults write` does not reach the sandboxed app; see `reset.sh`.
 
+Build 42: roster with groups (`Paddler`, `Roster` in `Labs.swift`). `UserDefaults` `roster` is still one line per
+paddler; a group is a tab and a number after the name, so older lines load. `RosterView` edits, sorts (rewrites the
+stored order), drags, and pastes a list; `NameFinishersView` filters its name grid by group. `docktimer://roster?d=`
+(base64 of a pasted-style list) merges a roster in; `scripts/roster-qr.swift roster.txt out.png` makes the QR for
+it. Bryan's list comes from Hydro Data Lab (`~/hydrodatalab`, team 5434) and lives in `~/.docktimer/roster.txt`:
+never commit paddler names. Checked in the simulator (`uitests`, `zsh runtest.sh RosterT`); the QR scan is untested
+on a phone.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

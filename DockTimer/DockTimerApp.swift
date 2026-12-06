@@ -51,6 +51,7 @@ struct DockTimerApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     /// The Mac just paired with (Labs: send videos to my Mac).
     @State private var pairedWith: String?
+    @State private var rosterLoaded: Int?
 
     init() {
         // Ready for the Apple Watch tap pad even when the phone app is woken in the background.
@@ -65,7 +66,18 @@ struct DockTimerApp: App {
                     UIApplication.shared.isIdleTimerDisabled = true
                 }
                 .onOpenURL { url in
-                    pairedWith = MacSender.shared.pair(url)
+                    if let count = Roster.load(url) {
+                        rosterLoaded = count
+                    } else {
+                        pairedWith = MacSender.shared.pair(url)
+                    }
+                }
+                .alert("Roster updated", isPresented: Binding(
+                    get: { rosterLoaded != nil }, set: { if !$0 { rosterLoaded = nil } }
+                )) {
+                    Button("OK") {}
+                } message: {
+                    Text("\(rosterLoaded ?? 0) names came in. New ones were added; ones you already had kept their place. See History > Labs > Roster.")
                 }
                 .alert("Paired with \(pairedWith ?? "")", isPresented: Binding(
                     get: { pairedWith != nil }, set: { if !$0 { pairedWith = nil } }
