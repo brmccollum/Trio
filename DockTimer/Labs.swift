@@ -19,6 +19,18 @@ struct LabsView: View {
             if labsOn {
                 labs
             }
+            if let report = UserDefaults.standard.string(forKey: CrashLog.reportKey) {
+                Section {
+                    Button {
+                        UIPasteboard.general.string = report
+                    } label: {
+                        Label("Copy the last crash report", systemImage: "doc.on.doc")
+                    }
+                    ShareLink(item: report) { Label("Share the last crash report", systemImage: "square.and.arrow.up") }
+                } footer: {
+                    Text("Written when the app closed by itself. It says what the app was doing, nothing about your races or paddlers.")
+                }
+            }
         }
         .navigationTitle("Labs (beta)")
     }

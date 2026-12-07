@@ -108,6 +108,14 @@ from the clipboard (`Course.marks(fromCoordinates:)`, latitude first, one buoy p
 a better fix for 2 s, not 10. Seen in the simulator with a set location (`uitests`, `CourseT`; one run reported the
 main thread busy for 30 s when the map first opened, the rerun passed); compass and arrow untested on a phone.
 
+Build 44: Course takes a shared SARTopo/CalTopo link (`MapLink` in `Course.swift`: fetches
+`https://<site>/api/v1/map/<id>/since/0`, lists the markers, the coach ticks the buoys; `Course.Mark.name`), buoys
+are removed one at a time by swipe, Load reports by alert, and the map is its own view (`CourseMap`) that frames
+the course. `CrashLog` (`DockTimerApp.swift`) catches exceptions and fatal signals to Caches, keeps the last 40
+`CrashLog.note` lines, and shows the report on the next launch and in Labs; simulator launch arguments `-crashNow`
+and `-trapNow` test it. Reason: Bryan reports the multi-race button crashes every time on his phone and the
+simulator (`Multi/testBoard`) does not reproduce it. Add `CrashLog.note` calls near anything suspect.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

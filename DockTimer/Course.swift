@@ -7,6 +7,8 @@ struct Course: Codable, Equatable, RawRepresentable {
     struct Mark: Codable, Equatable {
         var latitude: Double
         var longitude: Double
+        /// A name from the map it came from ("Buoy 2"). Optional so older courses load.
+        var name: String?
         var location: CLLocation { CLLocation(latitude: latitude, longitude: longitude) }
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
     }
@@ -133,5 +135,65 @@ enum CourseMath {
         let rr = local(reference, from: a)
         let refSide = bb.x * rr.y - bb.y * rr.x
         return refSide >= 0 ? side : -side
+    }
+}
+
+/// Buoys from a shared SARTopo or CalTopo map link (`https://sartopo.com/m/XXXX`): its markers, by name.
+enum MapLink {
+    struct Found: Identifiable {
+        let id = UUID()
+        var mark: Course.Mark
+        var title: String
+        var picked: Bool
+    }
+
+    /// The first SARTopo/CalTopo map link in a piece of text.
+    static func mapAddress(in text: String) -> (host: String, id: String)? {
+        for word in text.split(whereSeparator: { $0.isWhitespace }) {
+            guard let url = URL(string: String(word)) ?? URL(string: "https://" + word),
+                  let host = url.host?.lowercased() else { continue }
+            let site = host.hasSuffix("sartopo.com") ? "sartopo.com" : host.hasSuffix("caltopo.com") ? "caltopo.com" : nil
+            let parts = url.path.split(separator: "/")
+            guard let site, parts.count >= 2, parts[0] == "m", parts[1].allSatisfy({ $0.isLetter || $0.isNumber }) else { continue }
+            return (site, String(parts[1]))
+        }
+        return nil
+    }
+
+    /// The markers in the site's answer for a map, named ones that look like buoys ticked.
+    static func markers(in data: Data) -> [Found] {
+        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = top["result"] as? [String: Any],
+              let state = result["state"] as? [String: Any],
+              let features = state["features"] as? [[String: Any]] else { return [] }
+        var found: [Found] = []
+        for feature in features {
+            guard let properties = feature["properties"] as? [String: Any], properties["class"] as? String == "Marker",
+                  let geometry = feature["geometry"] as? [String: Any], geometry["type"] as? String == "Point",
+                  let point = geometry["coordinates"] as? [Any], point.count >= 2,
+                  let longitude = (point[0] as? NSNumber)?.doubleValue, let latitude = (point[1] as? NSNumber)?.doubleValue,
+                  abs(latitude) <= 90, abs(longitude) <= 180 else { continue }
+            let title = ((properties["title"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+            found.append(Found(mark: Course.Mark(latitude: latitude, longitude: longitude, name: title.isEmpty ? nil : title),
+                               title: title.isEmpty ? "No name" : title, picked: false))
+        }
+        found.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        // Tick the ones called a buoy (however it is spelled) or a mark; if none are, tick them all.
+        let words = ["buoy", "bouy", "bouey", "boey", "mark"]
+        var any = false
+        for index in found.indices where words.contains(where: found[index].title.lowercased().contains) {
+            found[index].picked = true
+            any = true
+        }
+        if !any { for index in found.indices { found[index].picked = true } }
+        return found
+    }
+
+    static func fetch(host: String, id: String) async throws -> [Found] {
+        guard let url = URL(string: "https://\(host)/api/v1/map/\(id)/since/0") else { return [] }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("DockTimer", forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        return markers(in: data)
     }
 }

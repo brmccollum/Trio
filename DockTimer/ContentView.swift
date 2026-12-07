@@ -176,7 +176,12 @@ struct ContentView: View {
         }
         .onChange(of: listenForGo) { _ in updateListening() }
         .onChange(of: labsVoiceNotes) { _ in updateListening() }
-        .onChange(of: labsMultiRace) { _ in updateListening() }
+        .onChange(of: labsMultiRace) { on in
+            CrashLog.note("multi-race \(on), mode \(mode.rawValue), camera \(camera.status), listener \(listener.state), link \(link.role)")
+            updateListening()
+        }
+        .onChange(of: mode) { new in CrashLog.note("mode \(new.rawValue)") }
+        .onChange(of: showHistory) { open in CrashLog.note("history \(open)") }
         .onChange(of: board.heats.count) { _ in updateListening() }
         .onChange(of: labsOn) { _ in
             updateTagging()

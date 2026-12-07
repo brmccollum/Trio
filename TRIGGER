@@ -1,1 +1,1 @@
-43 course: drive to a buoy arrow, load plain GPS coordinates
+44 course: buoys from a SARTopo link, map frames the course; crash report catcher
