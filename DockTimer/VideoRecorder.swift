@@ -32,6 +32,9 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
     /// Picture shape as seen upright (the sensor's landscape frame turned on its side).
     @Published private(set) var videoSize = CGSize(width: 1080, height: 1920)
     @Published private(set) var isRecording = false
+    /// How wide the camera sees along the long side of the picture, in degrees (0 until known).
+    @Published private(set) var fieldOfView: Double = 0
+    private var formatFieldOfView: Double = 0
     /// Which way up the picture is shown and written: follows the screen, but never changes mid-recording.
     @Published private(set) var orientation: AVCaptureVideoOrientation = .portrait
     private var portraitSize = CGSize(width: 1080, height: 1920)
@@ -125,7 +128,9 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
                 let result = self.configure()
                 let rate = self.rate
                 let size = self.uprightSize
+                let view = self.formatFieldOfView
                 DispatchQueue.main.async {
+                    self.fieldOfView = view
                     self.status = result
                     self.frameRate = rate
                     self.portraitSize = size
@@ -174,6 +179,7 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
             return .failed(error.localizedDescription)
         }
         self.rate = rate
+        formatFieldOfView = Double(format.videoFieldOfView)
         let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
         uprightSize = CGSize(width: Int(dims.height), height: Int(dims.width))
         configured = true

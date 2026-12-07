@@ -8,6 +8,7 @@ struct CourseView: View {
     @State private var placing: Placing?
     @State private var message: String?
     @State private var showCamera = false
+    @AppStorage("courseOnTimer") private var courseOnTimer = true
     /// The buoy to drive to (index into the course's buoys).
     @State private var target = 0
     @State private var mapLink = ""
@@ -103,6 +104,11 @@ struct CourseView: View {
                 }
             }
             Section("Where you are") { distances }
+            Section {
+                Toggle("Show the course on the timer's Video screen", isOn: $courseOnTimer)
+            } footer: {
+                Text("In Video mode the buoys, their names and distances, and the dotted course lines are drawn over the timer's camera. A buoy out of the picture shows at the edge with an arrow for which way to turn. Placed by GPS and compass: a guide, a few metres off.")
+            }
             Section {
                 Button { showCamera = true } label: {
                     Label("View course in camera", systemImage: "camera.viewfinder")

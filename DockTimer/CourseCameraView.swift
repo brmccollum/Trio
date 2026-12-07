@@ -2,6 +2,7 @@ import ARKit
 import AVFoundation
 import Combine
 import CoreLocation
+import CoreMotion
 import SceneKit
 import SwiftUI
 
@@ -343,5 +344,201 @@ private struct CourseCameraScene: UIViewRepresentable {
             geometry.materials = [material]
             return SCNNode(geometry: geometry)
         }
+    }
+}
+
+// MARK: - The course over the timer's own camera
+
+/// Which way the phone is pointing, from the motion sensors and compass.
+@MainActor
+final class CourseSight: ObservableObject {
+    /// Rows are the phone's own axes (right, top, out of the screen) written in north, west, up.
+    @Published private(set) var rotation: CMRotationMatrix?
+    private let motion = CMMotionManager()
+
+    func start() {
+        #if targetEnvironment(simulator)
+        rotation = Self.pretend(OrientationLock.facing)
+        #else
+        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        motion.deviceMotionUpdateInterval = 1.0 / 20
+        let frames = CMMotionManager.availableAttitudeReferenceFrames()
+        let frame: CMAttitudeReferenceFrame = frames.contains(.xTrueNorthZVertical) ? .xTrueNorthZVertical
+            : .xMagneticNorthZVertical
+        motion.startDeviceMotionUpdates(using: frame, to: .main) { [weak self] update, _ in
+            guard let update else { return }
+            self?.rotation = update.attitude.rotationMatrix
+        }
+        #endif
+    }
+
+    func stop() {
+        motion.stopDeviceMotionUpdates()
+        rotation = nil
+    }
+
+    #if targetEnvironment(simulator)
+    /// No sensors in the simulator: the phone held level, its camera facing -sightBearing degrees, with the
+    /// screen turned the given way.
+    static func pretend(_ facing: UIInterfaceOrientation) -> CMRotationMatrix {
+        let bearing = UserDefaults.standard.double(forKey: "sightBearing") * .pi / 180
+        let forward = (cos(bearing), -sin(bearing)), right = (-sin(bearing), -cos(bearing))
+        switch facing {
+        case .landscapeRight:
+            return CMRotationMatrix(m11: 0, m12: 0, m13: 1, m21: -right.0, m22: -right.1, m23: 0,
+                                    m31: -forward.0, m32: -forward.1, m33: 0)
+        case .landscapeLeft:
+            return CMRotationMatrix(m11: 0, m12: 0, m13: -1, m21: right.0, m22: right.1, m23: 0,
+                                    m31: -forward.0, m32: -forward.1, m33: 0)
+        default:
+            return CMRotationMatrix(m11: right.0, m12: right.1, m13: 0, m21: 0, m22: 0, m23: 1,
+                                    m31: -forward.0, m32: -forward.1, m33: 0)
+        }
+    }
+    #endif
+}
+
+/// The buoys, their names and the dotted course lines drawn over the timer's camera picture, placed by
+/// GPS and compass. A guide to where things are, a few metres off; never something to judge by.
+struct CourseOnCamera: View {
+    let course: Course
+    let videoSize: CGSize
+    /// Degrees seen along the long side of the picture; 0 when unknown.
+    let fieldOfView: Double
+    /// Room taken by the controls at the top and bottom, where labels should not go.
+    let top: CGFloat
+    let bottom: CGFloat
+    @StateObject private var sight = CourseSight()
+    @StateObject private var location = LocationTracker()
+
+    /// How far the phone is above the water, metres (a guess: standing on a dock or in a launch).
+    private static let eyeHeight = 2.0
+
+    var body: some View {
+        GeometryReader { geo in
+            let rect = AVMakeRect(aspectRatio: videoSize, insideRect: CGRect(origin: .zero, size: geo.size))
+            let facing = OrientationLock.facing
+            Canvas { context, _ in
+                #if targetEnvironment(simulator)
+                let turned: CMRotationMatrix? = sight.rotation == nil ? nil : CourseSight.pretend(facing)
+                #else
+                let turned = sight.rotation
+                #endif
+                guard let here = location.last, let rotation = turned else {
+                    note(location.denied ? "Course: location is off for Dock Timer"
+                         : location.last == nil ? "Course: waiting for GPS" : "Course: waiting for the compass",
+                         at: CGPoint(x: rect.midX, y: rect.minY + top + 44), in: &context)
+                    return
+                }
+                let me = Course.Mark(latitude: here.coordinate.latitude, longitude: here.coordinate.longitude)
+                let degrees = fieldOfView > 20 && fieldOfView < 130 ? fieldOfView : 70
+                let focal = Double(max(rect.width, rect.height)) / 2 / tan(degrees * .pi / 360)
+
+                /// A spot `up` metres above the water at `mark`, on the screen; nil when it is behind the phone.
+                func spot(_ mark: Course.Mark, up: Double = 0) -> (point: CGPoint, side: Double)? {
+                    let flat = CourseMath.local(mark, from: me)
+                    // North, west, up from the phone.
+                    let n = flat.y, w = -flat.x, u = up - Self.eyeHeight
+                    let x = rotation.m11 * n + rotation.m12 * w + rotation.m13 * u
+                    let y = rotation.m21 * n + rotation.m22 * w + rotation.m23 * u
+                    let depth = -(rotation.m31 * n + rotation.m32 * w + rotation.m33 * u)
+                    // Across and up the screen as it is turned now.
+                    let across: Double, rise: Double
+                    switch facing {
+                    case .landscapeRight: across = -y; rise = x
+                    case .landscapeLeft: across = y; rise = -x
+                    default: across = x; rise = y
+                    }
+                    guard depth > 1 else { return nil }
+                    return (CGPoint(x: rect.midX + focal * across / depth, y: rect.midY - focal * rise / depth), across)
+                }
+
+                func line(_ a: Course.Mark, _ b: Course.Mark, color: Color, dashed: Bool) {
+                    let length = a.location.distance(from: b.location)
+                    guard length > 1 else { return }
+                    let pieces = min(120, max(2, Int(length / 5)))
+                    var path = Path()
+                    for index in 0..<pieces where !dashed || index % 2 == 0 {
+                        let t0 = Double(index) / Double(pieces), t1 = Double(index + 1) / Double(pieces)
+                        func along(_ t: Double) -> Course.Mark {
+                            Course.Mark(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                        longitude: a.longitude + (b.longitude - a.longitude) * t)
+                        }
+                        guard let p = spot(along(t0)), let q = spot(along(t1)),
+                              rect.insetBy(dx: -400, dy: -400).contains(p.point),
+                              rect.insetBy(dx: -400, dy: -400).contains(q.point) else { continue }
+                        path.move(to: p.point)
+                        path.addLine(to: q.point)
+                    }
+                    context.stroke(path, with: .color(.black.opacity(0.55)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                }
+
+                context.clip(to: Path(rect))
+                for leg in course.legs { line(leg.from, leg.to, color: .yellow, dashed: true) }
+                if let a = course.startA, let b = course.startB { line(a, b, color: .green, dashed: false) }
+                if let a = course.finishA, let b = course.finishB { line(a, b, color: Neon.line, dashed: false) }
+
+                var leftRow = 0, rightRow = 0
+                for (index, buoy) in course.buoys.enumerated() {
+                    let metres = here.distance(from: buoy.location)
+                    let name = buoy.name ?? "Buoy \(index + 1)"
+                    let label = metres >= 1000 ? String(format: "%@  %.2f km", name, metres / 1000)
+                                               : String(format: "%@  %.0f m", name, metres)
+                    // A pole tall enough to see from far off.
+                    let pole = max(2.5, metres / 20)
+                    if let base = spot(buoy), let tip = spot(buoy, up: pole),
+                       base.point.x > rect.minX + 6, base.point.x < rect.maxX - 6 {
+                        var path = Path()
+                        path.move(to: base.point)
+                        path.addLine(to: tip.point)
+                        context.stroke(path, with: .color(.black.opacity(0.55)), style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        context.stroke(path, with: .color(.orange), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        context.fill(Path(ellipseIn: CGRect(x: tip.point.x - 7, y: tip.point.y - 7, width: 14, height: 14)),
+                                     with: .color(.orange))
+                        let y = min(max(tip.point.y - 20, rect.minY + top + 14), rect.maxY - bottom - 14)
+                        note(label, at: CGPoint(x: tip.point.x, y: y), in: &context)
+                    } else {
+                        // Out of the picture: say which way to turn.
+                        let flat = CourseMath.local(buoy, from: me)
+                        let n = flat.y, w = -flat.x
+                        let x = rotation.m11 * n + rotation.m12 * w, y = rotation.m21 * n + rotation.m22 * w
+                        let across: Double
+                        switch facing {
+                        case .landscapeRight: across = -y
+                        case .landscapeLeft: across = y
+                        default: across = x
+                        }
+                        let left = across < 0
+                        let row = left ? leftRow : rightRow
+                        if left { leftRow += 1 } else { rightRow += 1 }
+                        let text = left ? "◀ " + label : label + " ▶"
+                        let resolved = context.resolve(Text(text).font(.caption.weight(.bold)))
+                        let width = resolved.measure(in: CGSize(width: 400, height: 40)).width
+                        let x0 = left ? rect.minX + 10 + width / 2 + 8 : rect.maxX - 10 - width / 2 - 8
+                        note(text, at: CGPoint(x: x0, y: rect.minY + top + 44 + CGFloat(row) * 30), in: &context,
+                             color: .orange)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            location.start()
+            sight.start()
+        }
+        .onDisappear {
+            location.stop()
+            sight.stop()
+        }
+    }
+
+    private func note(_ text: String, at point: CGPoint, in context: inout GraphicsContext, color: Color = .white) {
+        let resolved = context.resolve(Text(text).font(.caption.weight(.bold)).foregroundColor(color))
+        let size = resolved.measure(in: CGSize(width: 400, height: 40))
+        let box = CGRect(x: point.x - size.width / 2 - 8, y: point.y - size.height / 2 - 4,
+                         width: size.width + 16, height: size.height + 8)
+        context.fill(Path(roundedRect: box, cornerRadius: 9), with: .color(.black.opacity(0.6)))
+        context.draw(resolved, at: point)
     }
 }

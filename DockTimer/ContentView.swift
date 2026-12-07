@@ -37,6 +37,9 @@ struct ContentView: View {
     @AppStorage("listenForGo") private var listenForGo = false
     @AppStorage("labsVoiceNotes") private var labsVoiceNotes = false
     @AppStorage("roster") private var rosterStored = ""
+    /// Labs: the virtual course, drawn over the Video screen's camera when it has marks.
+    @AppStorage("course") private var course = Course()
+    @AppStorage("courseOnTimer") private var courseOnTimer = true
     @StateObject private var notes = VoiceNoteTaker()
     /// Each race's sound is kept as its own file (History > Video storage).
     @AppStorage("recordSound") private var recordSound = true
@@ -79,6 +82,11 @@ struct ContentView: View {
                             top: geo.safeAreaInsets.top + (wide ? Self.barHeight : headerHeight) + 10,
                             leading: geo.safeAreaInsets.leading + 8, bottom: 0,
                             trailing: geo.safeAreaInsets.trailing + 8))
+                        if labsOn, courseOnTimer, course.hasMarks, camera.status == .ready {
+                            CourseOnCamera(course: course, videoSize: camera.videoSize, fieldOfView: camera.fieldOfView,
+                                           top: geo.safeAreaInsets.top + (wide ? Self.barHeight : headerHeight),
+                                           bottom: geo.size.height * (wide ? 0.3 : 0.36) + 20)
+                        }
                         FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
                                           editable: timer.phase != .running && camera.status == .ready)
                     }

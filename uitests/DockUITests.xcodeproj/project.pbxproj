@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		23691C649191B4E152F2FDC9 /* CourseT.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE4863441DA0ADBF21C779F4 /* CourseT.swift */; };
+		38DB090DDED51879A5160267 /* SightT.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA43543B1457F657D979D92 /* SightT.swift */; };
 		3A6586FE486B77F3191CD09B /* Multi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84288BFD4DBB6D346413DD54 /* Multi.swift */; };
 		4CC1062437E94EE3FD854584 /* Scen.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFBB7411AC7D187A54CFE0E3 /* Scen.swift */; };
 		54C4174A70D4469E1C78C249 /* Rot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5264656A72E8FB47DFF3C27 /* Rot.swift */; };
@@ -19,6 +20,7 @@
 
 /* Begin PBXFileReference section */
 		0FDA3247E8D1784000F743A7 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
+		2CA43543B1457F657D979D92 /* SightT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SightT.swift; sourceTree = "<group>"; };
 		6A9AB94CEE732800DEDCD0E0 /* Hist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hist.swift; sourceTree = "<group>"; };
 		84288BFD4DBB6D346413DD54 /* Multi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Multi.swift; sourceTree = "<group>"; };
 		8F0B737E296DC9ED31B2B5BD /* DockUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DockUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -48,6 +50,7 @@
 				EF466C7185740CDEF57DBE41 /* RosterT.swift */,
 				B5264656A72E8FB47DFF3C27 /* Rot.swift */,
 				EFBB7411AC7D187A54CFE0E3 /* Scen.swift */,
+				2CA43543B1457F657D979D92 /* SightT.swift */,
 				0FDA3247E8D1784000F743A7 /* Voice.swift */,
 			);
 			path = Tests;
@@ -123,6 +126,7 @@
 				579EB4C6756AD1F2A2DED5E5 /* RosterT.swift in Sources */,
 				54C4174A70D4469E1C78C249 /* Rot.swift in Sources */,
 				4CC1062437E94EE3FD854584 /* Scen.swift in Sources */,
+				38DB090DDED51879A5160267 /* SightT.swift in Sources */,
 				BA1F0F941CE8C39B7D206617 /* Voice.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -128,6 +128,15 @@ Bryan reports the screen freezing for up to a minute after tapping the top-right
 phone; cause not found. Suspects, unproven: the preview layer taking the capture session on the main thread while
 the session queue is busy, glass over live 240 fps video, heat.
 
+Build 47: the course is drawn over the timer's Video screen (`CourseOnCamera` + `CourseSight` at the end of
+`CourseCameraView.swift`; no ARKit, so the 240 fps camera is untouched). It projects each mark from GPS
+(`LocationTracker`), CoreMotion attitude (`xTrueNorthZVertical`, 20 Hz) and `VideoRecorder.fieldOfView`, into the
+aspect-fit picture rectangle; buoys out of view show as edge arrows. On when Labs is on, the course has marks and
+`courseOnTimer` (switch on the Course page) is true. Assumptions never checked on a phone: the rotation matrix takes
+(north, west, up) to device axes, and the landscape axis swap (`across`/`rise`). The simulator uses
+`CourseSight.pretend` with launch argument `-sightBearing <degrees>` (`uitests` `SightT`), which only proves the
+drawing is self-consistent. Eye height is a fixed 2 m. Not on the multi-race board.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 
