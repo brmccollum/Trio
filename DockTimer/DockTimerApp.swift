@@ -76,7 +76,7 @@ struct DockTimerApp: App {
                         pairedWith = MacSender.shared.pair(url)
                     }
                 }
-                .alert("Dock Timer closed by itself last time", isPresented: Binding(
+                .alert(crashReport?.contains("What stopped it") == true ? "Dock Timer closed by itself last time" : "Dock Timer froze last time", isPresented: Binding(
                     get: { crashReport != nil }, set: { if !$0 { crashReport = nil } }
                 )) {
                     Button("Copy the report") { UIPasteboard.general.string = crashReport }
@@ -132,11 +132,20 @@ enum CrashLog {
     @discardableResult
     static func install() -> String? {
         var report: String?
+        let frozen = (try? String(contentsOf: stallFile, encoding: .utf8)) ?? ""
+        try? FileManager.default.removeItem(at: stallFile)
+        let crashed = (try? String(contentsOf: crash, encoding: .utf8)) ?? ""
+        if crashed.isEmpty, !frozen.isEmpty {
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+            report = "Dock Timer build \(version), iOS \(UIDevice.current.systemVersion)\nThe screen froze:\n\(frozen)"
+            UserDefaults.standard.set(report, forKey: reportKey)
+        }
         if let text = try? String(contentsOf: crash, encoding: .utf8), !text.isEmpty {
             let before = (try? String(contentsOf: crumbsFile, encoding: .utf8)) ?? ""
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
             report = "Dock Timer build \(version), iOS \(UIDevice.current.systemVersion)\n"
                 + "Last steps:\n\(before)\nWhat stopped it:\n\(String(text.prefix(6000)))"
+                + (frozen.isEmpty ? "" : "\nIt also froze before that:\n\(frozen)")
             UserDefaults.standard.set(report, forKey: reportKey)
         }
         try? FileManager.default.removeItem(at: crash)
@@ -150,12 +159,14 @@ enum CrashLog {
         }
         for number in [SIGABRT, SIGTRAP, SIGILL, SIGSEGV, SIGBUS, SIGFPE] { signal(number, crashSignal) }
         note("launch")
+        watchForFreezes()
         #if targetEnvironment(simulator)
         // Simulator check of the catcher itself: -crashNow (an exception) or -trapNow (a Swift trap).
         let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-crashNow") || arguments.contains("-trapNow") {
+        if arguments.contains("-crashNow") || arguments.contains("-trapNow") || arguments.contains("-freezeNow") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 note("about to crash on purpose")
+                if arguments.contains("-freezeNow") { Thread.sleep(forTimeInterval: 9); return }
                 if arguments.contains("-crashNow") {
                     NSException(name: .invalidArgumentException, reason: "crash test", userInfo: nil).raise()
                 } else {
@@ -166,6 +177,39 @@ enum CrashLog {
         }
         #endif
         return report
+    }
+
+    private static let stallFile = folder.appendingPathComponent("stall.txt")
+    private static var answered = true
+
+    /// A side thread asks the main thread to answer once a second. Five seconds without an answer is a
+    /// frozen screen: it is written down at once (iOS may kill the app before it recovers), with the last
+    /// steps, and the length is updated while it lasts.
+    private static func watchForFreezes() {
+        let thread = Thread {
+            var silent = 0
+            var worst = 0
+            var steps = ""
+            while true {
+                lock.lock(); let ok = answered; answered = false; lock.unlock()
+                if ok {
+                    silent = 0
+                } else {
+                    silent += 1
+                    if silent == 5 { lock.lock(); steps = crumbs.suffix(12).joined(separator: "\n"); lock.unlock() }
+                    if silent >= 5, silent > worst || silent == 5 {
+                        worst = max(worst, silent)
+                        let text = "Frozen for at least \(silent) s. Last steps before it:\n\(steps)\n"
+                        try? text.write(to: stallFile, atomically: true, encoding: .utf8)
+                    }
+                }
+                DispatchQueue.main.async { lock.lock(); answered = true; lock.unlock() }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+        thread.name = "freeze watch"
+        thread.qualityOfService = .utility
+        thread.start()
     }
 
     /// One short line about what the app is doing now. The last 40 are kept.

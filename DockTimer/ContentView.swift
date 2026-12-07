@@ -181,7 +181,16 @@ struct ContentView: View {
             updateListening()
         }
         .onChange(of: mode) { new in CrashLog.note("mode \(new.rawValue)") }
-        .onChange(of: showHistory) { open in CrashLog.note("history \(open)") }
+        .onChange(of: showHistory) { open in
+            CrashLog.note("history \(open)")
+            pauseCamera(open || showLink)
+        }
+        .onChange(of: showLink) { open in
+            CrashLog.note("link sheet \(open)")
+            pauseCamera(open || showHistory)
+        }
+        .onChange(of: camera.status) { status in CrashLog.note("camera \(status)") }
+        .onChange(of: listener.state) { state in CrashLog.note("listener \(state)") }
         .onChange(of: board.heats.count) { _ in updateListening() }
         .onChange(of: labsOn) { _ in
             updateTagging()
@@ -282,6 +291,13 @@ struct ContentView: View {
         } else {
             OrientationLock.set(.allButUpsideDown)
         }
+    }
+
+    /// The 240 fps camera rests while History or the link page covers it (never mid-recording):
+    /// less heat, and nothing fighting the page for the phone.
+    private func pauseCamera(_ covered: Bool) {
+        guard mode == .video, review == nil else { return }
+        if covered { camera.stopPreview() } else { camera.startPreview() }
     }
 
     /// Turns the camera picture with the screen.

@@ -108,6 +108,8 @@ final class GoListener: ObservableObject {
     }
 
     func stop() {
+        CrashLog.note("listener stop")
+        defer { CrashLog.note("listener stop done") }
         restart?.cancel()
         restart = nil
         task?.cancel()
@@ -125,6 +127,8 @@ final class GoListener: ObservableObject {
     }
 
     private func begin() {
+        CrashLog.note("listener begin")
+        defer { CrashLog.note("listener begin done") }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .measurement,

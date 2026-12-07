@@ -121,6 +121,13 @@ course camera (`addDashes`), with a pole and name over each buoy (`addLabel`) an
 The camera geometry was only rendered on the Mac with SceneKit (from 200 to 600 m the course is a thin band at
 the horizon); never seen through ARKit on a phone.
 
+Build 46: `CrashLog.watchForFreezes` (side thread; 5 s without the main thread answering writes `stall.txt` with
+the last steps, reported on the next launch; `-freezeNow` tests it), more `CrashLog.note` lines (camera, listener,
+sheets), and `ContentView.pauseCamera` stops the 240 fps preview while History or the link sheet covers it. Reason:
+Bryan reports the screen freezing for up to a minute after tapping the top-right icons (link, multi-race) on his
+phone; cause not found. Suspects, unproven: the preview layer taking the capture session on the main thread while
+the session queue is busy, glass over live 240 fps video, heat.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 
