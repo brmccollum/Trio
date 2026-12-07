@@ -74,6 +74,26 @@ struct Course: Codable, Equatable, RawRepresentable {
         return Course(rawValue: raw)
     }
 
+    /// Buoys from plain coordinates, one pair per line as decimal degrees: "47.33914, -122.58457".
+    /// Anything else on the line (a name, a number) is ignored. Latitude comes first.
+    static func marks(fromCoordinates text: String) -> [Mark] {
+        text.split(whereSeparator: \.isNewline).compactMap { line -> Mark? in
+            var numbers: [Double] = []
+            var current = ""
+            for character in line + " " {
+                if character.isNumber || character == "." || (character == "-" && current.isEmpty) {
+                    current.append(character)
+                } else {
+                    // Only numbers with a decimal point count, so "Buoy 3" is not read as a latitude.
+                    if current.contains("."), let value = Double(current) { numbers.append(value) }
+                    current = ""
+                }
+            }
+            guard numbers.count >= 2, abs(numbers[0]) <= 90, abs(numbers[1]) <= 180 else { return nil }
+            return Mark(latitude: numbers[0], longitude: numbers[1])
+        }
+    }
+
     var startMid: Mark? { mid(startA, startB) }
     var finishMid: Mark? { mid(finishA, finishB) }
 
@@ -91,6 +111,17 @@ enum CourseMath {
         let x = (p.longitude - origin.longitude) * .pi / 180 * r * cos(origin.latitude * .pi / 180)
         let y = (p.latitude - origin.latitude) * .pi / 180 * r
         return (x, y)
+    }
+
+    /// Compass bearing from one mark to another, degrees from true north.
+    static func bearing(from a: Course.Mark, to b: Course.Mark) -> Double {
+        let p = local(b, from: a)
+        let degrees = atan2(p.x, p.y) * 180 / .pi
+        return degrees < 0 ? degrees + 360 : degrees
+    }
+
+    static func compassWord(_ bearing: Double) -> String {
+        ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Int((bearing + 22.5) / 45) % 8]
     }
 
     /// Distance from `p` to the line through a and b (signed: positive on the same side as `reference`).

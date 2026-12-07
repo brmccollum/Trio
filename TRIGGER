@@ -1,1 +1,1 @@
-42 roster: edit names, sort, group numbers, paste a list, roster QR link
+43 course: drive to a buoy arrow, load plain GPS coordinates

@@ -7,8 +7,16 @@ import SwiftUI
 final class LocationTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var last: CLLocation?
     @Published private(set) var denied = false
+    /// Where the top of the phone points, degrees from true north (compass), when known.
+    @Published private(set) var heading: Double?
     private let manager = CLLocationManager()
     private var running = false
+
+    /// The direction of travel when moving faster than a slow walk (GPS), otherwise where the phone points.
+    var facing: Double? {
+        if let last, last.speed > 1.5, last.course >= 0 { return last.course }
+        return heading
+    }
 
     override init() {
         super.init()
@@ -21,19 +29,27 @@ final class LocationTracker: NSObject, ObservableObject, CLLocationManagerDelega
         running = true
         manager.requestWhenInUseAuthorization()
         manager.startUpdatingLocation()
+        manager.headingFilter = 2
+        manager.startUpdatingHeading()
     }
 
     func stop() {
         running = false
         manager.stopUpdatingLocation()
+        manager.stopUpdatingHeading()
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        Task { @MainActor in self.heading = value }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         Task { @MainActor in
-            // Keep the better fix unless the old one is stale.
+            // Keep the better fix unless the old one is stale (2 s: a chase boat moves).
             if let last = self.last, last.horizontalAccuracy < location.horizontalAccuracy,
-               location.timestamp.timeIntervalSince(last.timestamp) < 10 { return }
+               location.timestamp.timeIntervalSince(last.timestamp) < 2 { return }
             self.last = location
         }
     }

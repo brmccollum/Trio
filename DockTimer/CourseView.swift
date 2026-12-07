@@ -8,6 +8,8 @@ struct CourseView: View {
     @State private var placing: Placing?
     @State private var message: String?
     @State private var showCamera = false
+    /// The buoy to drive to (index into the course's buoys).
+    @State private var target = 0
 
     enum Placing: String, CaseIterable, Identifiable {
         case startA = "Start line, end A", startB = "Start line, end B"
@@ -25,6 +27,15 @@ struct CourseView: View {
             } footer: {
                 Text(placing == nil ? "Your position is the blue dot. GPS is usually good to a few metres in the open: use this to set up and line up, not to judge a start or finish."
                                     : "Tap the map to place \(placing!.rawValue.lowercased()), or use Here below.")
+            }
+            if !course.buoys.isEmpty {
+                Section {
+                    driveTo
+                } header: {
+                    Text("Drive to a buoy")
+                } footer: {
+                    Text("The arrow points to the buoy from the way you are going (GPS, once you move faster than a walk) or the way the top of the phone points when you are still. Up means straight ahead.")
+                }
             }
             Section("Where you are") { distances }
             Section {
@@ -52,9 +63,12 @@ struct CourseView: View {
                     }
                 }
                 if !course.buoys.isEmpty {
-                    Button("Remove the last buoy", role: .destructive) { course.buoys.removeLast() }
+                    Button("Remove the last buoy", role: .destructive) {
+                        course.buoys.removeLast()
+                        target = min(target, max(0, course.buoys.count - 1))
+                    }
                 }
-                Button("Clear the whole course", role: .destructive) { course = Course() }
+                Button("Clear the whole course", role: .destructive) { course = Course(); target = 0 }
             }
             Section {
                 ShareLink(item: "Dock Timer course (paste into Labs > Course): \(course.shareCode)") {
@@ -62,20 +76,25 @@ struct CourseView: View {
                 }
                 Button {
                     let text = UIPasteboard.general.string ?? ""
+                    let pasted = Course.marks(fromCoordinates: text)
                     if let loaded = Course.from(code: text) {
                         course = loaded
+                        target = 0
                         message = "Course loaded."
+                    } else if !pasted.isEmpty {
+                        course.buoys.append(contentsOf: pasted)
+                        message = "Added \(pasted.count) buoy\(pasted.count == 1 ? "" : "s") from the coordinates on the clipboard."
                     } else {
-                        message = "No Dock Timer course code found on the clipboard."
+                        message = "No course code or coordinates found on the clipboard."
                     }
                 } label: {
-                    Label("Load a course from the clipboard", systemImage: "doc.on.clipboard")
+                    Label("Load a course or coordinates from the clipboard", systemImage: "doc.on.clipboard")
                 }
                 if let message { Text(message).font(.footnote).foregroundColor(.secondary) }
             } header: {
                 Text("Share")
             } footer: {
-                Text("Share sends a code; whoever receives it copies the message and taps Load to see the same lines and buoys.")
+                Text("Share sends a code; whoever receives it copies the message and taps Load to see the same lines and buoys. Load also takes plain GPS coordinates copied from another map, one buoy per line, latitude first: 47.33914, -122.58457.")
             }
         }
         .navigationTitle("Course")
@@ -90,7 +109,8 @@ struct CourseView: View {
     private var mapView: some View {
         if #available(iOS 17.0, *) {
             MapReader { proxy in
-                Map(initialPosition: .userLocation(fallback: .automatic)) {
+                // With marks placed, open on the whole course and you; with none, on you.
+                Map(initialPosition: course.hasMarks ? .automatic : .userLocation(fallback: .automatic)) {
                     UserAnnotation()
                     if let a = course.startA, let b = course.startB {
                         MapPolyline(coordinates: [a.coordinate, b.coordinate]).stroke(.green, lineWidth: 4)
@@ -109,6 +129,8 @@ struct CourseView: View {
                     }
                 }
                 .mapStyle(.hybrid)
+                // Rebuilt when the first marks arrive (a loaded course), so it opens on them.
+                .id(course.hasMarks)
                 .onTapGesture { point in
                     guard let placing, let coordinate = proxy.convert(point, from: .local) else { return }
                     place(placing, at: coordinate)
@@ -147,6 +169,48 @@ struct CourseView: View {
             if !course.hasMarks {
                 Text("No marks yet. Pick what to place below.").foregroundColor(.secondary)
             }
+        } else {
+            ProgressView("Finding you…")
+        }
+    }
+
+    @ViewBuilder
+    private var driveTo: some View {
+        let index = min(target, course.buoys.count - 1)
+        let buoy = course.buoys[index]
+        Picker("Buoy", selection: $target) {
+            ForEach(course.buoys.indices, id: \.self) { Text("Buoy \($0 + 1)").tag($0) }
+        }
+        .pickerStyle(.segmented)
+        if let here = location.last {
+            let me = Course.Mark(latitude: here.coordinate.latitude, longitude: here.coordinate.longitude)
+            let metres = here.distance(from: buoy.location)
+            let bearing = CourseMath.bearing(from: me, to: buoy)
+            HStack(spacing: 18) {
+                Image(systemName: "location.north.fill")
+                    .font(.system(size: 64))
+                    .foregroundColor(location.facing == nil ? .secondary : .orange)
+                    .rotationEffect(.degrees(bearing - (location.facing ?? 0)))
+                    .frame(width: 90, height: 90)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(metres >= 1000 ? String(format: "%.2f km", metres / 1000) : String(format: "%.0f m", metres))
+                        .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                    Text(String(format: "%.0f° %@   ±%.0f m", bearing, CourseMath.compassWord(bearing), here.horizontalAccuracy))
+                        .font(.headline.monospacedDigit()).foregroundColor(.secondary)
+                    if location.facing == nil {
+                        Text("No compass yet: the arrow shows north up.").font(.footnote).foregroundColor(.secondary)
+                    } else if metres <= max(5, here.horizontalAccuracy) {
+                        Text("You are on it, within GPS error.").font(.footnote.weight(.semibold)).foregroundColor(.green)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            Text(String(format: "%.5f, %.5f", buoy.latitude, buoy.longitude))
+                .font(.footnote.monospacedDigit()).foregroundColor(.secondary)
+                .textSelection(.enabled)
+        } else if location.denied {
+            Text("Location is off for Dock Timer. Turn it on in Settings.").foregroundColor(.red)
         } else {
             ProgressView("Finding you…")
         }

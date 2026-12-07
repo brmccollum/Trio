@@ -102,6 +102,12 @@ it. Bryan's list comes from Hydro Data Lab (`~/hydrodatalab`, team 5434) and liv
 never commit paddler names. Checked in the simulator (`uitests`, `zsh runtest.sh RosterT`); the QR scan is untested
 on a phone.
 
+Build 43: Labs > Course "Drive to a buoy" (`CourseView.driveTo`: distance, bearing, an arrow turned by
+`LocationTracker.facing` = GPS course above 1.5 m/s, else compass heading), and "Load" also takes plain coordinates
+from the clipboard (`Course.marks(fromCoordinates:)`, latitude first, one buoy per line). `LocationTracker` now holds
+a better fix for 2 s, not 10. Seen in the simulator with a set location (`uitests`, `CourseT`; one run reported the
+main thread busy for 30 s when the map first opened, the rerun passed); compass and arrow untested on a phone.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 
