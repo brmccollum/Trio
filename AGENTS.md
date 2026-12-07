@@ -116,6 +116,11 @@ the course. `CrashLog` (`DockTimerApp.swift`) catches exceptions and fatal signa
 and `-trapNow` test it. Reason: Bryan reports the multi-race button crashes every time on his phone and the
 simulator (`Multi/testBoard`) does not reproduce it. Add `CrashLog.note` calls near anything suspect.
 
+Build 45: `Course.legs` (buoy to buoy, closed when 3 or more) drawn as a dotted yellow line on the map and in the
+course camera (`addDashes`), with a pole and name over each buoy (`addLabel`) and leg lengths on the Course page.
+The camera geometry was only rendered on the Mac with SceneKit (from 200 to 600 m the course is a thin band at
+the horizon); never seen through ARKit on a phone.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

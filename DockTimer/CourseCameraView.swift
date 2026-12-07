@@ -55,6 +55,7 @@ struct CourseCameraView: View {
                             Label("Start", systemImage: "circle.fill").foregroundStyle(.green)
                             Label("Finish", systemImage: "circle.fill").foregroundStyle(Neon.line)
                             Label("Buoys", systemImage: "circle.fill").foregroundStyle(.orange)
+                            Label("Course", systemImage: "line.diagonal").foregroundStyle(.yellow)
                         }
                         Text(location.denied ? "Allow location access in Settings to place marks." : status)
                     } else {
@@ -200,8 +201,19 @@ private struct CourseCameraScene: UIViewRepresentable {
             view.pointOfView?.camera?.automaticallyAdjustsZRange = false
             addLine(from: course.startA, to: course.startB, origin: origin, color: .systemGreen)
             addLine(from: course.finishA, to: course.finishB, origin: origin, color: UIColor(Neon.line))
-            for buoy in course.buoys {
-                addMark(at: position(of: buoy, from: origin), color: .systemOrange)
+            for (index, buoy) in course.buoys.enumerated() {
+                let point = position(of: buoy, from: origin)
+                addMark(at: point, color: .systemOrange)
+                // A pole over each buoy, so it stands out from the dotted line at a distance.
+                let size = scale(at: point)
+                let pole = coloredNode(SCNCylinder(radius: 0.06 * size, height: 2.4 * size), color: .systemOrange)
+                pole.position = SCNVector3(point.x, Float(1.2 * size), point.z)
+                marks.addChildNode(pole)
+                addLabel(buoy.name ?? "Buoy \(index + 1)", at: point)
+            }
+            for leg in course.legs {
+                addDashes(from: position(of: leg.from, from: origin), to: position(of: leg.to, from: origin),
+                          color: .systemYellow)
             }
             waitingForAlignment = false
             report(String(format: "GPS at alignment ±%.0f m. Tap Realign after moving to a new spot.",
@@ -265,6 +277,48 @@ private struct CourseCameraScene: UIViewRepresentable {
             node.position = midpoint
             node.position.y = Float(thickness / 2)
             node.eulerAngles.y = -atan2(dz, dx)
+            marks.addChildNode(node)
+        }
+
+        /// A dotted line along the water from one buoy to the next. Each dash is sized for its own
+        /// distance from the phone, so the far end of a leg is still visible.
+        private func addDashes(from first: SCNVector3, to second: SCNVector3, color: UIColor) {
+            let dx = second.x - first.x, dz = second.z - first.z
+            let length = hypot(dx, dz)
+            guard length > 1 else { return }
+            // Dash and gap of equal length; at most 60 dashes a leg.
+            let step = max(8, length / 60)
+            let dash = step / 2
+            let turn = -atan2(dz, dx)
+            var along: Float = step / 2
+            while along < length - dash / 2 {
+                let t = along / length
+                let point = SCNVector3(first.x + dx * t, 0, first.z + dz * t)
+                // Tall rather than wide: from a boat the water is seen almost edge on, so height is what shows.
+                let thickness = 0.4 * scale(at: point)
+                let node = coloredNode(SCNBox(width: CGFloat(dash), height: thickness, length: thickness / 3, chamferRadius: 0),
+                                       color: color)
+                node.position = SCNVector3(point.x, Float(thickness / 2), point.z)
+                node.eulerAngles.y = turn
+                marks.addChildNode(node)
+                along += step
+            }
+        }
+
+        /// The buoy's name floating above it, always facing the phone.
+        private func addLabel(_ text: String, at point: SCNVector3) {
+            let size = scale(at: point)
+            let shape = SCNText(string: text, extrusionDepth: 0)
+            shape.font = .systemFont(ofSize: 10, weight: .heavy)
+            shape.flatness = 0.3
+            let node = coloredNode(shape, color: .white)
+            // Centre the text on its own origin, then make it about 1.5 m tall up to 65 m away and grow with distance.
+            let (low, high) = node.boundingBox
+            node.pivot = SCNMatrix4MakeTranslation((low.x + high.x) / 2, low.y, 0)
+            let factor = Float(0.22 * size)
+            node.scale = SCNVector3(factor, factor, factor)
+            node.position = SCNVector3(point.x, Float(2.5 * size), point.z)
+            node.constraints = [SCNBillboardConstraint()]
             marks.addChildNode(node)
         }
 

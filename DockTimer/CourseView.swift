@@ -83,6 +83,22 @@ struct CourseView: View {
                         course.buoys.remove(atOffsets: offsets)
                         target = min(target, max(0, course.buoys.count - 1))
                     }
+                    if !course.legs.isEmpty {
+                        let lengths = course.legs.map { $0.from.location.distance(from: $0.to.location) }
+                        ForEach(Array(course.legs.enumerated()), id: \.offset) { index, _ in
+                            let next = (index + 1) % course.buoys.count
+                            HStack {
+                                Text("\(buoyName(index)) to \(buoyName(next))").foregroundColor(.secondary)
+                                Spacer()
+                                Text(String(format: "%.0f m", lengths[index])).font(.subheadline.monospacedDigit())
+                            }
+                        }
+                        HStack {
+                            Text(course.buoys.count >= 3 ? "One lap" : "Length").font(.headline)
+                            Spacer()
+                            Text(String(format: "%.0f m", lengths.reduce(0, +))).font(.headline.monospacedDigit())
+                        }
+                    }
                     Button("Remove all buoys", role: .destructive) { course.buoys = []; target = 0 }
                 }
             }
@@ -93,7 +109,7 @@ struct CourseView: View {
                 }
                 .disabled(!course.hasMarks)
             } footer: {
-                Text("Place a mark to try the camera view. GPS and compass errors can shift the overlay by several metres.")
+                Text("Shows the buoys with their names and a dotted yellow line along the whole course, laid over the water. GPS and compass errors can shift it by several metres.")
             }
             Section("Place marks") {
                 Picker("Placing", selection: $placing) {
@@ -372,6 +388,10 @@ private struct CourseMap: View {
                 }
                 ForEach(Array([course.finishA, course.finishB].enumerated()), id: \.offset) { i, mark in
                     if let mark { Annotation("Finish \(i == 0 ? "A" : "B")", coordinate: mark.coordinate) { dot(Neon.line) } }
+                }
+                ForEach(Array(course.legs.enumerated()), id: \.offset) { _, leg in
+                    MapPolyline(coordinates: [leg.from.coordinate, leg.to.coordinate])
+                        .stroke(.yellow, style: StrokeStyle(lineWidth: 3, dash: [8, 6]))
                 }
                 ForEach(Array(course.buoys.enumerated()), id: \.offset) { i, buoy in
                     Annotation(buoy.name ?? "Buoy \(i + 1)", coordinate: buoy.coordinate) { dot(.orange) }

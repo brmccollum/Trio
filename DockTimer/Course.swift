@@ -96,6 +96,15 @@ struct Course: Codable, Equatable, RawRepresentable {
         }
     }
 
+    /// The legs of the course: buoy to buoy in order, and back to the first when there are three or more.
+    var legs: [(from: Mark, to: Mark)] {
+        guard buoys.count >= 2 else { return [] }
+        var out: [(from: Mark, to: Mark)] = []
+        for index in 1..<buoys.count { out.append((buoys[index - 1], buoys[index])) }
+        if buoys.count >= 3, let last = buoys.last, let first = buoys.first { out.append((last, first)) }
+        return out
+    }
+
     var startMid: Mark? { mid(startA, startB) }
     var finishMid: Mark? { mid(finishA, finishB) }
 

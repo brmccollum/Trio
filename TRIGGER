@@ -1,1 +1,1 @@
-44 course: buoys from a SARTopo link, map frames the course; crash report catcher
+45 course: dotted lines along the whole course, buoy poles and names in the camera

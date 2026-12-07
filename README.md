@@ -114,6 +114,8 @@ With **Film each start** on (under the starter's START), the starter phone's cam
 
 **If the app closes by itself:** the next time it opens it says so and offers **Copy the report**; the report is also in History > Labs. Paste it to whoever looks after the app.
 
+**The whole course at once:** with two or more buoys, a dotted yellow line joins them in order (and closes the loop with three or more) on the map and in **View course in camera**, where each buoy also gets a pole and its name. **Your buoys** lists each leg's length and one lap.
+
 **Drive to a buoy:** with buoys on the course, pick one at the top of the Course page. It shows a big distance, the compass bearing, and an arrow to the buoy: up means straight ahead. Moving faster than a walk, "ahead" is the way the boat is going (GPS); standing still, it is the way the top of the phone points. **Coordinates from another map:** copy the buoys' GPS coordinates (decimal degrees, latitude first, one buoy per line, like `47.33914, -122.58457`) and tap **Load a course or coordinates from the clipboard**; they are added as buoys.
 
 After placing marks, tap **View course in camera** on an AR-capable iPhone. Hold the phone steady while it aligns, then point it at the water to see the green start, pink finish and orange buoys. Tap **Realign** if you move to a different spot. GPS and compass errors can shift the marks by several metres, and the camera view estimates water level at 1.5 m below the phone when you align.
