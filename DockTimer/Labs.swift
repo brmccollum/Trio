@@ -17,6 +17,15 @@ struct LabsView: View {
                 Text("Beta features to try. They may change or go away, and they don't change your races unless you press a button that says so.")
             }
             if labsOn {
+                Section {
+                    NavigationLink {
+                        ReactionHome()
+                    } label: {
+                        Label("Game: reaction timer", systemImage: "bolt.fill")
+                    }
+                } footer: {
+                    Text("The phone calls starts out loud (ready, set, go) with tricks, and times how fast you react. Keeps each player's times to show progress.")
+                }
                 labs
             }
             if let report = UserDefaults.standard.string(forKey: CrashLog.reportKey) {

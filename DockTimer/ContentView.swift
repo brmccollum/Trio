@@ -558,6 +558,8 @@ struct ContentView: View {
     }
 
     private func heardWords(_ words: [String], stretch: Int) {
+        // The reaction game says "go" out loud; that is not a race start.
+        guard !ReactionGameState.playing else { return }
         guard notesListening else { return }
         let roster = Roster.names(rosterStored)
         if multiRace {
@@ -606,6 +608,8 @@ struct ContentView: View {
 
     /// "Go" heard on the radio: start the clock at the instant the word began, or move a hand START to it.
     private func heardGo(at onsetUptime: TimeInterval, estimated: Bool) {
+        // The reaction game says "go" out loud; that is not a race start.
+        guard !ReactionGameState.playing else { return }
         let start = Clock.continuousTime(forEventUptime: onsetUptime)
         switch timer.phase {
         case .idle:

@@ -16,11 +16,13 @@
 		58C3F73D889DBA1B789E9961 /* Hist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A9AB94CEE732800DEDCD0E0 /* Hist.swift */; };
 		5BD558F8770C20FF532E0102 /* Probe.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBE99CBBE94200A4FB24DE5F /* Probe.swift */; };
 		BA1F0F941CE8C39B7D206617 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FDA3247E8D1784000F743A7 /* Voice.swift */; };
+		D9A1955544DE823B08FF2509 /* GameT.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45FB0BBC15148825AC681CAC /* GameT.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		0FDA3247E8D1784000F743A7 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
 		2CA43543B1457F657D979D92 /* SightT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SightT.swift; sourceTree = "<group>"; };
+		45FB0BBC15148825AC681CAC /* GameT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameT.swift; sourceTree = "<group>"; };
 		6A9AB94CEE732800DEDCD0E0 /* Hist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hist.swift; sourceTree = "<group>"; };
 		84288BFD4DBB6D346413DD54 /* Multi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Multi.swift; sourceTree = "<group>"; };
 		8F0B737E296DC9ED31B2B5BD /* DockUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DockUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -44,6 +46,7 @@
 			isa = PBXGroup;
 			children = (
 				DE4863441DA0ADBF21C779F4 /* CourseT.swift */,
+				45FB0BBC15148825AC681CAC /* GameT.swift */,
 				6A9AB94CEE732800DEDCD0E0 /* Hist.swift */,
 				84288BFD4DBB6D346413DD54 /* Multi.swift */,
 				CBE99CBBE94200A4FB24DE5F /* Probe.swift */,
@@ -120,6 +123,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				23691C649191B4E152F2FDC9 /* CourseT.swift in Sources */,
+				D9A1955544DE823B08FF2509 /* GameT.swift in Sources */,
 				58C3F73D889DBA1B789E9961 /* Hist.swift in Sources */,
 				3A6586FE486B77F3191CD09B /* Multi.swift in Sources */,
 				5BD558F8770C20FF532E0102 /* Probe.swift in Sources */,

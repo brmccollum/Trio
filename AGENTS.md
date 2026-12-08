@@ -137,6 +137,15 @@ aspect-fit picture rectangle; buoys out of view show as edge arrows. On when Lab
 `CourseSight.pretend` with launch argument `-sightBearing <degrees>` (`uitests` `SightT`), which only proves the
 drawing is self-consistent. Eye height is a fixed 2 m. Not on the multi-race board.
 
+Build 48: Labs > Game: reaction timer (`ReactionGame.swift`, project IDs ...43/44). `ReactionVoice` renders each
+call word once with `AVSpeechSynthesizer.write`, trims the silence, and plays it through `AVAudioPlayerNode` at a
+set host time, so the start word's onset is known (plus output latency); falls back to plain `speak` and says the
+times are rougher. `ReactionGame` runs ten calls: taps from 100 ms after "go"/"up" count, earlier ones and taps on
+no-start calls are false starts. Results in `Documents/reaction.json`; `ReactionProgress` charts them (Swift
+Charts). `ReactionGameState.playing` stops Listen for Go and voice notes acting on the game's voice. Players
+default to Bryan, Declyn, Lochlyn, Kannon, Whitney (`reactionPlayers`). Played in the simulator by `uitests`
+`GameT`; sound, loudness and Bluetooth delay are unchecked on a phone.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

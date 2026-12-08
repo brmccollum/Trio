@@ -1,1 +1,1 @@
-47 course drawn over the timer's Video screen
+48 Labs game: reaction timer with spoken starts and progress
