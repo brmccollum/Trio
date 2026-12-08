@@ -106,6 +106,20 @@ struct BaysylAddOnState: Codable, Equatable {
     /// "Sleep on chart" (the switch starts on; needs "Share sleep and workouts", so it is off while that is
     /// off and in safe mode). Optional for the same reason as `coffeeButton`.
     var sleepMarkers: Bool? = nil
+    /// "Settings suggestions" (on by default; off in safe mode). Optional for the same reason as
+    /// `coffeeButton`. Part of the settings fingerprint.
+    var settingsSuggestions: Bool? = nil
+    /// Saved versions kept on the phone per schedule ("basal", "isf", "cr") and the time of the newest of each.
+    /// State, not settings; NOT part of the fingerprint. Absent until a schedule has been saved with the switch on.
+    var settingsHistoryCounts: [String: Int]? = nil
+    var settingsHistoryNewest: [String: Date]? = nil
+    /// The ids of the settings suggestions in the last brief read (whatever the phone's checks made of them).
+    /// State; NOT part of the fingerprint.
+    var settingsSuggestionIds: [String]? = nil
+    /// The id of the last suggestion a Save used, and when. State; NOT part of the fingerprint (the Save that
+    /// sets it changes the schedule itself, which re-sends the profile).
+    var settingsSuggestionApplied: String? = nil
+    var settingsSuggestionAppliedAt: Date? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
@@ -121,6 +135,22 @@ struct BaysylAddOnState: Codable, Equatable {
         copy.noteOutboxOldestAt = nil
         copy.sensorHoursLeft = nil
         copy.sensorLifePhase = nil
+        copy.settingsHistoryCounts = nil
+        copy.settingsHistoryNewest = nil
+        copy.settingsSuggestionIds = nil
+        copy.settingsSuggestionApplied = nil
+        copy.settingsSuggestionAppliedAt = nil
+        return copy
+    }
+
+    /// Fills the settings history and suggestion state from `defaults`. A few reads, no lock, no I/O.
+    func withSettingsState(defaults: UserDefaults) -> BaysylAddOnState {
+        var copy = self
+        copy.settingsHistoryCounts = defaults.dictionary(forKey: BaysylSettingsLedger.countsKey) as? [String: Int]
+        copy.settingsHistoryNewest = defaults.dictionary(forKey: BaysylSettingsLedger.newestKey) as? [String: Date]
+        copy.settingsSuggestionIds = defaults.stringArray(forKey: BaysylBriefStore.suggestionIDsKey)
+        copy.settingsSuggestionApplied = defaults.string(forKey: BaysylSettingsLedger.lastAppliedIDKey)
+        copy.settingsSuggestionAppliedAt = defaults.object(forKey: BaysylSettingsLedger.lastAppliedAtKey) as? Date
         return copy
     }
 
@@ -205,7 +235,8 @@ struct BaysylAddOnState: Codable, Equatable {
         BaysylAddOns.workoutMarkersKey: true,
         BaysylAddOns.sensorMarkersKey: true,
         BaysylAddOns.sensorLifeKey: true,
-        BaysylAddOns.sleepMarkersKey: true
+        BaysylAddOns.sleepMarkersKey: true,
+        BaysylAddOns.settingsSuggestionsKey: true
     ]
 
     /// Reported as "is there a value", not as a switch.
@@ -253,7 +284,8 @@ struct BaysylAddOnState: Codable, Equatable {
             heartZones: zones.bounds,
             heartZonesSource: zones.source.rawValue,
             sensorLife: addOn(BaysylAddOns.sensorLifeKey),
-            sleepMarkers: health && stored(BaysylAddOns.sleepMarkersKey)
+            sleepMarkers: health && stored(BaysylAddOns.sleepMarkersKey),
+            settingsSuggestions: addOn(BaysylAddOns.settingsSuggestionsKey)
         )
     }
 
@@ -263,6 +295,7 @@ struct BaysylAddOnState: Codable, Equatable {
             .withBriefState(defaults: .standard)
             .withCoffeeState(defaults: .standard)
             .withSensorLife(defaults: .standard)
+            .withSettingsState(defaults: .standard)
             .withDeviceState(
                 lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
                 reduceMotion: UIAccessibility.isReduceMotionEnabled

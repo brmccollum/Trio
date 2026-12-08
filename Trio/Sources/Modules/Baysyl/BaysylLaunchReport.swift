@@ -93,7 +93,7 @@ final class BaysylNoteOutbox {
     /// apart, so a run of diagnostic Notes can never push one of them out.
     static let limit = 12
     /// Notes that record something the user did. They are only ever dropped for their own, larger limit.
-    static let keptPrefixes = ["Coffee:"]
+    static let keptPrefixes = ["Coffee:", "Settings:"]
     static let keptLimit = 40
 
     static func isKept(_ note: String) -> Bool {

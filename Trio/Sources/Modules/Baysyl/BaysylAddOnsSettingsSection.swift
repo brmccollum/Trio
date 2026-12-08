@@ -15,6 +15,7 @@ struct BaysylAddOnsSettingsSection: View {
     @AppStorage(BaysylAddOns.quietNoticeKey) private var quietNotice = true
     @AppStorage(BaysylAddOns.sensorMarkersKey) private var sensorMarkers = true
     @AppStorage(BaysylAddOns.sensorLifeKey) private var sensorLife = true
+    @AppStorage(BaysylAddOns.settingsSuggestionsKey) private var settingsSuggestions = true
 
     @State private var safeMode = BaysylLaunchGuard.shared.info.safeMode
     @State private var failures = BaysylLaunchGuard.shared.info.safeModeFailures
@@ -46,6 +47,13 @@ struct BaysylAddOnsSettingsSection: View {
         "Marks on the Home chart where the CGM sensor was changed and where its session ends (for a Dexcom G7, "
             + "10 days and the 12-hour grace period after the start), and shades the warm-up. Uses the times the "
             + "sensor already reports; nothing is drawn for a CGM that reports no start. Display only."
+
+    static let settingsSuggestionsTitle = "Settings suggestions"
+    static let settingsSuggestionsFootnote =
+        "Adds History and Baysyl suggestion buttons to the Basal Rates, Insulin Sensitivities and Carb Ratios "
+            + "editors. A past version or a suggestion from the Baysyl brief is shown old against new first, and "
+            + "Load into editor only fills the editor: nothing changes until you press Save there. Suggestions need "
+            + "Baysyl brief on. The last 50 saves of each schedule are kept on this phone."
 
     static let briefTitle = "Baysyl brief"
     static let chooseFolderTitle = "Choose folder"
@@ -142,6 +150,15 @@ struct BaysylAddOnsSettingsSection: View {
             .disabled(safeMode)
         } footer: {
             Text(verbatim: Self.sensorLifeFootnote)
+        }
+
+        Section {
+            Toggle(isOn: $settingsSuggestions) {
+                Text(verbatim: Self.settingsSuggestionsTitle)
+            }
+            .disabled(safeMode)
+        } footer: {
+            Text(verbatim: Self.settingsSuggestionsFootnote)
         }
 
         Section {

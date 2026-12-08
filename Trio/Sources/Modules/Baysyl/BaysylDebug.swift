@@ -25,6 +25,14 @@ import WidgetKit
 //                                 each with a made-up heart-rate line
 //                                 (nothing is read from Health while this is set)
 //   -BaysylShowScreen widgets     the glucose widgets (small, medium, lock-screen) theme on and theme off
+//   -BaysylShowScreen basal       open the stock Basal Rates editor (with the History / Baysyl suggestion buttons)
+//   -BaysylSettingsSample valid|rejected
+//                                 the schedule editors offer a made-up Baysyl suggestion built from the saved
+//                                 schedule (+10%, a new 05:00 step; "rejected" adds a +45% step at 02:00), and
+//                                 History lists made-up versions. Only the editor's in-memory fields can be
+//                                 filled from them; nothing is saved without the editor's own Save.
+//   -BaysylSettingsOpen review|history
+//                                 the editor opens the suggestion review or the History list by itself
 //   -BaysylLiveActivity on|off    start a real Live Activity with made-up content, theme on or off
 //                                 (-BaysylLiveCase applies; -BaysylLiveUpdates N then sends N more updates,
 //                                 one a second, to measure what one update costs the widget extension)
@@ -135,6 +143,74 @@ import WidgetKit
         }
 
         static var liveCase: String { value(after: "-BaysylLiveCase") ?? "range" }
+
+        static var settingsSample: String? { value(after: "-BaysylSettingsSample") }
+        static var settingsOpen: String? { value(after: "-BaysylSettingsOpen") }
+
+        /// The editor option nearest to `value` (made-up samples only).
+        private static func nearest(_ value: Decimal, in options: [Decimal]) -> Decimal {
+            options.min(by: { abs($0 - value) < abs($1 - value) }) ?? value
+        }
+
+        /// A made-up suggestion built from the saved schedule. Never real advice.
+        static func sampleSettingsSuggestion(
+            kind: TherapyKind,
+            baseline: [TherapyStep],
+            frame: TherapyEditorFrame
+        ) -> BaysylSettingsSuggestion? {
+            guard let mode = settingsSample, !baseline.isEmpty else { return nil }
+            let up = Decimal(string: "1.1")!
+            var steps = baseline.map { TherapyStep(minutes: $0.minutes, value: nearest($0.value * up, in: frame.valueOptions)) }
+            if !steps.contains(where: { $0.minutes == 300 }), let at5 = TherapySchedule.value(at: 300, in: baseline) {
+                steps.append(TherapyStep(minutes: 300, value: nearest(at5 * Decimal(string: "1.15")!, in: frame.valueOptions)))
+            }
+            if mode == "rejected", let at2 = TherapySchedule.value(at: 120, in: baseline) {
+                steps.removeAll { $0.minutes == 120 }
+                steps.append(TherapyStep(minutes: 120, value: nearest(at2 * Decimal(string: "1.45")!, in: frame.valueOptions)))
+            }
+            steps.sort { $0.minutes < $1.minutes }
+            return BaysylSettingsSuggestion(
+                id: "\(kind.rawValue)-sample-1202a",
+                type: kind.rawValue,
+                createdAt: Date().addingTimeInterval(-2 * 60 * 60),
+                reason: "SAMPLE: made-up suggestion for a screenshot. Overnight +10%, and a new step at 05:00.",
+                steps: steps
+            )
+        }
+
+        /// Made-up History entries built from the saved schedule.
+        static func sampleSettingsVersions(kind: TherapyKind, baseline: [TherapyStep]) -> [BaysylSettingsVersion]? {
+            guard settingsSample != nil, !baseline.isEmpty else { return nil }
+            let day: TimeInterval = 24 * 60 * 60
+            func scaled(_ factor: String) -> [TherapyStep] {
+                baseline.map { TherapyStep(minutes: $0.minutes, value: $0.value * Decimal(string: factor)!) }
+            }
+            let now = Date()
+            return [
+                BaysylSettingsVersion(
+                    id: UUID(),
+                    savedAt: now.addingTimeInterval(-1 * day),
+                    kind: kind,
+                    steps: baseline,
+                    source: .typed
+                ),
+                BaysylSettingsVersion(
+                    id: UUID(), savedAt: now.addingTimeInterval(-3 * day), kind: kind, steps: scaled("0.9"),
+                    source: .suggestion, sourceID: "\(kind.rawValue)-sample-1129a"
+                ),
+                BaysylSettingsVersion(
+                    id: UUID(), savedAt: now.addingTimeInterval(-5 * day), kind: kind, steps: scaled("0.95"),
+                    source: .restore, restoredFrom: now.addingTimeInterval(-9 * day), edited: true
+                ),
+                BaysylSettingsVersion(
+                    id: UUID(),
+                    savedAt: now.addingTimeInterval(-9 * day),
+                    kind: kind,
+                    steps: scaled("0.95"),
+                    source: .before
+                )
+            ]
+        }
 
         /// Made-up Live Activity content. Never real data.
         static func liveState(
@@ -437,6 +513,9 @@ import WidgetKit
                             BaysylWidgetPreview()
                         case "recs":
                             BaysylRecsView()
+                        case "basal":
+                            // The real Basal Rates editor, for the History and Baysyl suggestion buttons.
+                            BasalProfileEditor.RootView(resolver: TrioApp.resolver)
                         case "coffee":
                             // The real Treatments screen, for the Coffee button in the preset row.
                             Treatments.RootView(resolver: TrioApp.resolver)

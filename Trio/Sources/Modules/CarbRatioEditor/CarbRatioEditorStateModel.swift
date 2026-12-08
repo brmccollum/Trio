@@ -9,6 +9,9 @@ extension CarbRatioEditor {
         @Published var initialItems: [Item] = []
         @Published var therapyItems: [TherapySettingItem] = []
         @Published var shouldDisplaySaving: Bool = false
+        // Baysyl (settings history, read only): the schedule exactly as storage holds it, with no default and
+        // no wheel mapping. nil = could not be read (then nothing can be loaded).
+        @Published var baysylStored: [TherapyStep]? = nil
 
         let timeValues = stride(from: 0.0, to: 1.days.timeInterval, by: 30.minutes.timeInterval).map { $0 }
 
@@ -60,6 +63,13 @@ extension CarbRatioEditor {
             }
 
             initialItems = items.map { Item(rateIndex: $0.rateIndex, timeIndex: $0.timeIndex) }
+            baysylRefreshStored()
+        }
+
+        /// Baysyl: reads (never writes) the stored carb ratio schedule as it is on file.
+        func baysylRefreshStored() {
+            let file = provider.storage.retrieve(OpenAPS.Settings.carbRatios, as: CarbRatios.self)
+            baysylStored = file?.schedule.map { TherapyStep(minutes: $0.offset, value: $0.ratio) }
         }
 
         func add() {
@@ -89,8 +99,15 @@ extension CarbRatioEditor {
                 return CarbRatioEntry(start: fotmatter.string(from: date), offset: minutes, ratio: rate)
             }
             let profile = CarbRatios(units: .grams, schedule: schedule)
+            // Baysyl: note, at the press, what this Save carries (a loaded suggestion or restore, if any) and
+            // what was stored before. One in-memory lookup.
+            let baysylTicket = BaysylSettingsLedger.shared.saveStarted(kind: .cr, old: baysylStored)
             provider.saveProfile(profile)
             initialItems = items.map { Item(rateIndex: $0.rateIndex, timeIndex: $0.timeIndex) }
+            // Baysyl: record what was just stored (a copy for History; stores no setting).
+            let baysylNew = schedule.map { TherapyStep(minutes: $0.offset, value: $0.ratio) }
+            baysylStored = baysylNew
+            BaysylSettingsLedger.shared.didSave(baysylTicket, new: baysylNew)
 
             DispatchQueue.main.async {
                 self.broadcaster.notify(CarbRatiosObserver.self, on: .main) {

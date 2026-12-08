@@ -67,6 +67,16 @@ extension CarbRatioEditor {
         var body: some View {
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
+                    BaysylScheduleTools(
+                        kind: .cr,
+                        saved: state.baysylSavedSteps,
+                        current: state.baysylCurrentSteps,
+                        busy: false,
+                        editor: { fresh in state.baysylProbe(fresh: fresh) },
+                        // Fills the editor's in-memory field only, as typing does; the Save button below stores.
+                        load: { items in state.therapyItems = items }
+                    )
+
                     ScrollView {
                         LazyVStack {
                             VStack(alignment: .leading, spacing: 0) {

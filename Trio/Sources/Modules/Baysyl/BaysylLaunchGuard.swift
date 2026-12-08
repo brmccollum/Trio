@@ -569,6 +569,11 @@ enum BaysylAddOns {
     /// in. A sub-switch of "Baysyl brief"; the sub-switch itself starts on.
     static let quietNoticeKey = "bryan.addons.brief.quietNotice"
 
+    /// "Settings suggestions": History and Baysyl suggestion buttons in the basal, ISF and carb ratio editors,
+    /// and the history of saved schedules behind them. On by default. They only ever fill the editor; the
+    /// user's own Save press is what stores a schedule.
+    static let settingsSuggestionsKey = "bryan.addons.settingsSuggestions"
+
     /// The stored switch (a missing value means `defaultOn`), and never on while in safe mode.
     static func isOn(key: String, defaults: UserDefaults, safeMode: Bool, defaultOn: Bool = true) -> Bool {
         guard !safeMode else { return false }
@@ -628,6 +633,12 @@ enum BaysylAddOns {
     /// Sensor changes are drawn on the Home chart. On by default, off in safe mode.
     static var sensorMarkers: Bool {
         isOn(key: sensorMarkersKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
+    }
+
+    /// History and suggestion buttons in the three schedule editors, and keeping saved versions. On by
+    /// default, off in safe mode.
+    static var settingsSuggestions: Bool {
+        isOn(key: settingsSuggestionsKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
     }
 
     /// Home-screen and lock-screen widget snapshot publishing.

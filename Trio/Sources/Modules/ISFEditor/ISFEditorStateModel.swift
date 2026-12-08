@@ -23,6 +23,9 @@ extension ISFEditor {
         var initialItems: [Item] = []
         var therapyItems: [TherapySettingItem] = []
         var shouldDisplaySaving: Bool = false
+        // Baysyl (settings history, read only): the schedule exactly as storage holds it, with no default and
+        // no wheel mapping. nil = could not be read (then nothing can be loaded).
+        var baysylStored: [TherapyStep]?
 
         let timeValues = stride(from: 0.0, to: 1.days.timeInterval, by: 30.minutes.timeInterval).map { $0 }
 
@@ -82,6 +85,18 @@ extension ISFEditor {
             }
 
             initialItems = items.map { Item(rateIndex: $0.rateIndex, timeIndex: $0.timeIndex) }
+            baysylRefreshStored()
+        }
+
+        /// Baysyl: reads (never writes) the stored ISF schedule as it is on file. A file still in mmol/L (which
+        /// the stock provider converts when it reads) counts as unknown.
+        func baysylRefreshStored() {
+            let file = provider.storage.retrieve(OpenAPS.Settings.insulinSensitivities, as: InsulinSensitivities.self)
+            guard let file, file.units == .mgdL, file.userPreferredUnits == .mgdL else {
+                baysylStored = nil
+                return
+            }
+            baysylStored = file.sensitivities.map { TherapyStep(minutes: $0.offset, value: $0.sensitivity) }
         }
 
         func add() {
@@ -115,8 +130,15 @@ extension ISFEditor {
                 userPreferredUnits: .mgdL,
                 sensitivities: sensitivities
             )
+            // Baysyl: note, at the press, what this Save carries (a loaded suggestion or restore, if any) and
+            // what was stored before. One in-memory lookup.
+            let baysylTicket = BaysylSettingsLedger.shared.saveStarted(kind: .isf, old: baysylStored)
             provider.saveProfile(profile)
             initialItems = items.map { Item(rateIndex: $0.rateIndex, timeIndex: $0.timeIndex) }
+            // Baysyl: record what was just stored (a copy for History; stores no setting).
+            let baysylNew = sensitivities.map { TherapyStep(minutes: $0.offset, value: $0.sensitivity) }
+            baysylStored = baysylNew
+            BaysylSettingsLedger.shared.didSave(baysylTicket, new: baysylNew)
 
             DispatchQueue.main.async {
                 self.broadcaster.notify(InsulinSensitivitiesObserver.self, on: .main) {

@@ -1542,7 +1542,7 @@ extension MainChartView {
         let paneBottom: CGFloat = basalHeight + mainHeight
         ZStack(alignment: .topLeading) {
             ForEach(sleepBands, id: \.item.id) { band in
-                let x0: CGFloat = CGFloat(band.startFraction) * viewportWidth
+                let x0 = CGFloat(band.startFraction) * viewportWidth
                 let width: CGFloat = max(CGFloat(band.endFraction - band.startFraction) * viewportWidth, 1)
                 let middle: CGFloat = x0 + width / 2
                 let strength: Double = sleepStrength(band.item.kind)
@@ -1593,7 +1593,7 @@ extension MainChartView {
         if let selection, let band = sleepBands.first(where: { $0.item.start <= selection && selection <= $0.item.end }) {
             let themed = OffworldTheme.isEnabled
             let text: String = SleepMarkers.detail(band.item)
-            let width: Double = Double(text.count) * (themed ? 6.4 : 5.6) + 28
+            let width = Double(text.count) * (themed ? 6.4 : 5.6) + 28
             let center: Double = SleepMarkers.chipCenter(band, width: width, chartWidth: Double(viewportWidth))
             let glyph: String = band.item.kind == .inBed ? "bed.double.fill" : "moon.zzz.fill"
             let y: CGFloat = basalHeight + mainHeight - 46

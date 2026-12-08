@@ -1026,6 +1026,10 @@
 		B0D1AB7E00000000000016C2 /* BaysylCoffee.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000016C1 /* BaysylCoffee.swift */; };
 		B0D1AB7E00000000000017E2 /* WorkoutMarkers.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000017E1 /* WorkoutMarkers.swift */; };
 		B0D1AB7E00000000000017F2 /* SensorTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000017F1 /* SensorTimeline.swift */; };
+		B0D1AB7E0000000000001902 /* SettingsSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000001901 /* SettingsSuggestions.swift */; };
+		B0D1AB7E0000000000001904 /* SettingsHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000001903 /* SettingsHistory.swift */; };
+		B0D1AB7E0000000000001906 /* SettingsSuggestionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000001905 /* SettingsSuggestionViews.swift */; };
+		B0D1AB7E0000000000001908 /* SettingsSuggestionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000001907 /* SettingsSuggestionsTests.swift */; };
 		B0D1AB7E00000000000017E4 /* WorkoutMarkerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000017E3 /* WorkoutMarkerService.swift */; };
 		B0D1AB7E0000000000001A02 /* SleepMarkers.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000001A01 /* SleepMarkers.swift */; };
 		B0D1AB7E0000000000001A04 /* SleepMarkerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000001A03 /* SleepMarkerService.swift */; };
@@ -1857,6 +1861,10 @@
 		B0D1AB7E00000000000016C1 /* BaysylCoffee.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylCoffee.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000017E1 /* WorkoutMarkers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutMarkers.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000017F1 /* SensorTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorTimeline.swift; sourceTree = "<group>"; };
+		B0D1AB7E0000000000001901 /* SettingsSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSuggestions.swift; sourceTree = "<group>"; };
+		B0D1AB7E0000000000001903 /* SettingsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistory.swift; sourceTree = "<group>"; };
+		B0D1AB7E0000000000001905 /* SettingsSuggestionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSuggestionViews.swift; sourceTree = "<group>"; };
+		B0D1AB7E0000000000001907 /* SettingsSuggestionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSuggestionsTests.swift; sourceTree = "<group>"; };
 		B0D1AB7E00000000000017E3 /* WorkoutMarkerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutMarkerService.swift; sourceTree = "<group>"; };
 		B0D1AB7E0000000000001A01 /* SleepMarkers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepMarkers.swift; sourceTree = "<group>"; };
 		B0D1AB7E0000000000001A03 /* SleepMarkerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepMarkerService.swift; sourceTree = "<group>"; };
@@ -2532,6 +2540,9 @@
 				B0D1AB7E00000000000016C1 /* BaysylCoffee.swift */,
 				B0D1AB7E00000000000017E1 /* WorkoutMarkers.swift */,
 				B0D1AB7E00000000000017F1 /* SensorTimeline.swift */,
+				B0D1AB7E0000000000001901 /* SettingsSuggestions.swift */,
+				B0D1AB7E0000000000001903 /* SettingsHistory.swift */,
+				B0D1AB7E0000000000001905 /* SettingsSuggestionViews.swift */,
 				B0D1AB7E00000000000017E3 /* WorkoutMarkerService.swift */,
 				B0D1AB7E0000000000001A01 /* SleepMarkers.swift */,
 				B0D1AB7E0000000000001A03 /* SleepMarkerService.swift */,
@@ -3431,6 +3442,7 @@
 				B0D1AB7E00000000000017E5 /* WorkoutMarkersTests.swift */,
 				B0D1AB7E0000000000001A05 /* SleepMarkersTests.swift */,
 				B0D1AB7E00000000000017F5 /* SensorTimelineTests.swift */,
+				B0D1AB7E0000000000001907 /* SettingsSuggestionsTests.swift */,
 				B0D1AB7E00000000000013F0 /* BaysylSpeechTests.swift */,
 				B0D1AB7E00000000000013F6 /* HealthShareStatusTests.swift */,
 				B0D1AB7E00000000000013EE /* BaysylBriefTests.swift */,
@@ -5609,6 +5621,9 @@
 				B0D1AB7E00000000000016C2 /* BaysylCoffee.swift in Sources */,
 				B0D1AB7E00000000000017E2 /* WorkoutMarkers.swift in Sources */,
 				B0D1AB7E00000000000017F2 /* SensorTimeline.swift in Sources */,
+				B0D1AB7E0000000000001902 /* SettingsSuggestions.swift in Sources */,
+				B0D1AB7E0000000000001904 /* SettingsHistory.swift in Sources */,
+				B0D1AB7E0000000000001906 /* SettingsSuggestionViews.swift in Sources */,
 				B0D1AB7E00000000000017E4 /* WorkoutMarkerService.swift in Sources */,
 				B0D1AB7E0000000000001A02 /* SleepMarkers.swift in Sources */,
 				B0D1AB7E0000000000001A04 /* SleepMarkerService.swift in Sources */,
@@ -6266,6 +6281,7 @@
 				B0D1AB7E00000000000017E6 /* WorkoutMarkersTests.swift in Sources */,
 				B0D1AB7E0000000000001A06 /* SleepMarkersTests.swift in Sources */,
 				B0D1AB7E00000000000017F6 /* SensorTimelineTests.swift in Sources */,
+				B0D1AB7E0000000000001908 /* SettingsSuggestionsTests.swift in Sources */,
 				B0D1AB7E00000000000013F1 /* BaysylSpeechTests.swift in Sources */,
 				B0D1AB7E00000000000013F7 /* HealthShareStatusTests.swift in Sources */,
 				B0D1AB7E00000000000013EF /* BaysylBriefTests.swift in Sources */,

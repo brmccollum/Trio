@@ -14,6 +14,10 @@ extension BasalProfileEditor {
         var total: Decimal = 0.0
         var showAlert: Bool = false
         var chartData: [BasalProfile]? = []
+        // Baysyl (settings history, read only): the schedule and the pump's max basal exactly as storage holds
+        // them, with no default standing in. nil = could not be read (then nothing can be loaded).
+        var baysylStored: [TherapyStep]?
+        var baysylMaxBasal: Decimal?
 
         let timeValues = stride(from: 0.0, to: 1.days.timeInterval, by: 30.minutes.timeInterval).map { $0 }
 
@@ -59,6 +63,14 @@ extension BasalProfileEditor {
             initialItems = items.map { Item(rateIndex: $0.rateIndex, timeIndex: $0.timeIndex) }
 
             calcTotal()
+            baysylRefreshStored()
+        }
+
+        /// Baysyl: reads (never writes) the stored basal schedule and pump settings as they are on file.
+        func baysylRefreshStored() {
+            let entries = provider.storage.retrieve(OpenAPS.Settings.basalProfile, as: [BasalProfileEntry].self)
+            baysylStored = entries?.map { TherapyStep(minutes: $0.minutes, value: $0.rate) }
+            baysylMaxBasal = provider.storage.retrieve(OpenAPS.Settings.settings, as: PumpSettings.self)?.maxBasal
         }
 
         func calcTotal() {
@@ -96,6 +108,9 @@ extension BasalProfileEditor {
             guard hasChanges else { return }
 
             syncInProgress = true
+            // Baysyl: note, at the press, what this Save carries (a loaded suggestion or restore, if any) and
+            // what was stored before. One in-memory lookup; recorded only after success.
+            let baysylTicket = BaysylSettingsLedger.shared.saveStarted(kind: .basal, old: baysylStored)
             let profile = items.map { item -> BasalProfileEntry in
                 let formatter = DateFormatter()
                 formatter.timeZone = TimeZone(secondsFromGMT: 0)
@@ -113,6 +128,10 @@ extension BasalProfileEditor {
                     case .finished:
                         // Successfully saved and synced
                         self.initialItems = self.items.map { Item(rateIndex: $0.rateIndex, timeIndex: $0.timeIndex) }
+                        // Baysyl: record what was just stored (a copy for History; stores no setting).
+                        let baysylNew = profile.map { TherapyStep(minutes: $0.minutes, value: $0.rate) }
+                        self.baysylStored = baysylNew
+                        BaysylSettingsLedger.shared.didSave(baysylTicket, new: baysylNew)
 
                         DispatchQueue.main.async {
                             self.broadcaster.notify(BasalProfileObserver.self, on: .main) {

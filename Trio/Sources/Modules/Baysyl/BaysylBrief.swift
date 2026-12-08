@@ -50,6 +50,10 @@ struct BaysylBrief: Codable, Equatable {
     /// When the Mac last wrote the file even though nothing in it changed (JSON key "alive"). `updated` only
     /// moves when the content does, so this is the better sign that the Mac is running. nil when not given.
     var alive: Date?
+    /// Suggested schedules for the basal, ISF and carb ratio editors (JSON key "suggestions"). nil when absent.
+    /// Display until the user reviews one and loads it into an editor; the editor's own Save stores it. Every
+    /// rule is checked on the phone (`BaysylSettingsSuggestionCheck`), never trusted from the file.
+    var suggestions: [BaysylSettingsSuggestion]? = nil
 
     /// The Mac's last sign of life in this brief: `alive` when the file has one, otherwise `updated`.
     var checkIn: Date? { alive ?? updated }
@@ -135,7 +139,8 @@ enum BaysylBriefDecoder {
                 today: string(root["today"]),
                 watch: watch(root["watch"]),
                 jobs: jobs(root["jobs"]),
-                alive: (root["alive"] as? String).flatMap(date(fromISO:))
+                alive: (root["alive"] as? String).flatMap(date(fromISO:)),
+                suggestions: BaysylSettingsSuggestionDecoder.decode(root["suggestions"])
             )
         )
     }

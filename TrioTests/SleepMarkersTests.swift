@@ -176,7 +176,7 @@ import Testing
         #expect(bands[2].start == at(900) && bands[2].end == at(1000))
         #expect(bands[2].startFraction == 0.9 && bands[2].endFraction == 1)
         #expect(bands[2].label == "Sleep 8 h")
-        #expect(abs(bands[2].midFraction - 0.95) < 1e-9)
+        #expect(abs(bands[2].midFraction - 0.95) < 1E-9)
 
         // A period that covers the whole window.
         let whole = SleepMarkers.bands(items, windowStart: at(950), windowEnd: at(1000))

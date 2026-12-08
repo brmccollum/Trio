@@ -37,7 +37,8 @@ import Testing
             brief: false, briefFolderChosen: false, spokenAlerts: false, speakLows: false,
             speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true,
             quietNotice: false, workoutMarkers: true, sensorMarkers: true, maxHeartRate: 180, maxHeartRateSource: "auto",
-            heartZones: [108, 126, 144, 162], heartZonesSource: "percent", sensorLife: true, sleepMarkers: false
+            heartZones: [108, 126, 144, 162], heartZonesSource: "percent", sensorLife: true, sleepMarkers: false,
+            settingsSuggestions: true
         ))
     }
 
@@ -70,8 +71,9 @@ import Testing
         #expect(BaysylAddOnState.current(defaults: defaults, safeMode: false).sleepMarkers == true)
     }
 
-    @Test("Sleep on chart: reported as baysyl.sleepMarkers, in the fingerprint and in the launch report")
-    func sleepMarkersReported() throws {
+    @Test(
+        "Sleep on chart: reported as baysyl.sleepMarkers, in the fingerprint and in the launch report"
+    ) func sleepMarkersReported() throws {
         let (defaults, name) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(BaysylAddOnState.reportedDefaults[BaysylAddOns.sleepMarkersKey] == true)
@@ -179,7 +181,7 @@ import Testing
         let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
             "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton",
-            "quietNotice", "workoutMarkers", "sensorMarkers", "sensorLife", "sleepMarkers"
+            "quietNotice", "workoutMarkers", "sensorMarkers", "sensorLife", "sleepMarkers", "settingsSuggestions"
         ]
         // Not switches: the maximum heart rate in use and where it came from.
         let numbers: Set<String> = ["maxHeartRate", "maxHeartRateSource", "heartZones", "heartZonesSource"]

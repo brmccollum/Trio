@@ -23,6 +23,9 @@ final class BaysylBriefStore {
     static let lastGoodCheckInKey = "bryan.brief.lastGoodCheckIn"
     /// The check-in time of the quiet spell a notification was already sent for. See `BaysylQuietSpell`.
     static let quietNotifiedForKey = "bryan.brief.quietNotifiedFor"
+    /// The ids of the settings suggestions in the last good brief, for the settings snapshot (no JSON decoding
+    /// there). Written after the lock is released.
+    static let suggestionIDsKey = "bryan.brief.suggestionIds"
 
     /// Posted (on any thread) after the stored brief, the folder or the status changed.
     static let didChange = Notification.Name("bryan.brief.didChange")
@@ -104,6 +107,9 @@ final class BaysylBriefStore {
             defaults.removeObject(forKey: Self.lastGoodCheckInKey)
         }
         lock.unlock()
+        // Only plain ids reach the snapshot (a malformed entry's id is arbitrary text from the file).
+        let ids = (brief.suggestions ?? []).map(\.id).filter { BaysylSettingsSuggestionDecoder.isPlainID($0) }
+        defaults.set(Array(ids.prefix(BaysylSettingsSuggestionDecoder.maxSuggestions)), forKey: Self.suggestionIDsKey)
     }
 
     func setStatus(_ text: String) {
