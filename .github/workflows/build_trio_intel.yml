@@ -10,7 +10,7 @@ on:
     paths:
       - ".github/workflows/build_trio_intel.yml"
 
-# Run counter: 5
+# Run counter: 6
 
 jobs:
   build:
