@@ -1,0 +1,36 @@
+diff --git a/G7SensorKit/G7SensorKitUI/Views/G7SettingsView.swift b/G7SensorKit/G7SensorKitUI/Views/G7SettingsView.swift
+index ea71de9..988b1ce 100644
+--- a/G7SensorKit/G7SensorKitUI/Views/G7SettingsView.swift
++++ b/G7SensorKit/G7SensorKitUI/Views/G7SettingsView.swift
+@@ -133,7 +133,7 @@ struct G7SettingsView: View {
+             }
+ 
+             Section () {
+-                if !self.viewModel.scanning {
++                if !self.viewModel.scanning || self.viewModel.canScanDespiteScanning {
+                     Button("Scan for new sensor", action: {
+                         self.viewModel.scanForNewSensor()
+                     })
+diff --git a/G7SensorKit/G7SensorKitUI/Views/G7SettingsViewModel.swift b/G7SensorKit/G7SensorKitUI/Views/G7SettingsViewModel.swift
+index cef7a29..7cbe08d 100644
+--- a/G7SensorKit/G7SensorKitUI/Views/G7SettingsViewModel.swift
++++ b/G7SensorKit/G7SensorKitUI/Views/G7SettingsViewModel.swift
+@@ -61,6 +61,18 @@ class G7SettingsViewModel: ObservableObject {
+         }
+     }
+ 
++    /// The scan button is hidden while a scan is running. A sensor that is past its end or has
++    /// failed is never coming back, so a scan still running for it will never finish: keep the
++    /// button reachable so the user can let go of the old sensor and look for the new one.
++    var canScanDespiteScanning: Bool {
++        switch cgmManager.lifecycleState {
++        case .expired, .failed:
++            return true
++        default:
++            return false
++        }
++    }
++
+     init(cgmManager: G7CGMManager, displayGlucosePreference: DisplayGlucosePreference) {
+         self.cgmManager = cgmManager
+         self.displayGlucosePreference = displayGlucosePreference
