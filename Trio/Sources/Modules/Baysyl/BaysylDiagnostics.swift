@@ -318,6 +318,40 @@ enum BaysylDiagnosticSummary {
         )
     }
 
+    /// Daily resource use from an `MXMetricPayload` JSON (Dec 14 2026): CPU time, disk writes, foreground and
+    /// background time, location and network use, so the Mac can line Trio's own share up against the phone's
+    /// battery drain (it doubled from about Nov 28). Values keep MetricKit's own units ("123 sec", "45 MB").
+    /// Nil when the payload has none of them.
+    static func usageSummary(metricPayloadJSON: Data, fallbackBuild: String) -> String? {
+        guard let root = (try? JSONSerialization.jsonObject(with: metricPayloadJSON)) as? [String: Any] else { return nil }
+        let picks: [(String, String, String)] = [
+            ("cpuMetrics", "cumulativeCPUTime", "cpu"),
+            ("diskIOMetrics", "cumulativeLogicalWrites", "disk writes"),
+            ("applicationTimeMetrics", "cumulativeForegroundTime", "foreground"),
+            ("applicationTimeMetrics", "cumulativeBackgroundTime", "background"),
+            ("applicationTimeMetrics", "cumulativeBackgroundAudioTime", "background audio"),
+            ("applicationTimeMetrics", "cumulativeBackgroundLocationTime", "background location"),
+            ("networkTransferMetrics", "cumulativeCellularUpload", "cell up"),
+            ("networkTransferMetrics", "cumulativeCellularDownload", "cell down"),
+            ("networkTransferMetrics", "cumulativeWifiUpload", "wifi up"),
+            ("networkTransferMetrics", "cumulativeWifiDownload", "wifi down")
+        ]
+        var parts: [String] = []
+        for (section, key, label) in picks {
+            guard let group = root[section] as? [String: Any], let value = text(group[key]) else { continue }
+            parts.append("\(label) \(value)")
+        }
+        guard !parts.isEmpty else { return nil }
+        let meta = root["metaData"] as? [String: Any] ?? [:]
+        let build = text(meta["applicationBuildVersion"]) ?? text(root["latestApplicationVersion"]) ?? fallbackBuild
+        var span = ""
+        if let start = text(root["timeStampBegin"]), let end = text(root["timeStampEnd"]) { span = "; \(start) to \(end)" }
+        return BaysylLaunchReport.truncate(
+            "\(prefix) daily use; build \(build)\(span); " + parts.joined(separator: ", "),
+            limit: BaysylLaunchReport.noteLimit
+        )
+    }
+
     /// A string or a number as short single-line text; nil for anything else.
     static func text(_ value: Any?) -> String? {
         let raw: String
@@ -471,15 +505,17 @@ final class BaysylDiagnosticsSubscriber: NSObject, MXMetricManagerSubscriber {
         BaysylStartup.flushOutbox()
     }
 
-    /// Daily metrics: only the abnormal app-exit counts are reported; the payload itself is not saved.
+    /// Daily metrics: abnormal app-exit counts, and (since build 27) one line of resource use per day; the payload
+    /// itself is not saved.
     func didReceive(_ payloads: [MXMetricPayload]) {
         let build = BaysylLaunchReport.currentBuildLabel
         for payload in payloads {
-            if let summary = BaysylDiagnosticSummary.exitSummary(
-                metricPayloadJSON: payload.jsonRepresentation(),
-                fallbackBuild: build
-            ) {
+            let json = payload.jsonRepresentation()
+            if let summary = BaysylDiagnosticSummary.exitSummary(metricPayloadJSON: json, fallbackBuild: build) {
                 BaysylNoteOutbox.shared.enqueue(summary)
+            }
+            if let usage = BaysylDiagnosticSummary.usageSummary(metricPayloadJSON: json, fallbackBuild: build) {
+                BaysylNoteOutbox.shared.enqueue(usage)
             }
         }
         BaysylStartup.flushOutbox()

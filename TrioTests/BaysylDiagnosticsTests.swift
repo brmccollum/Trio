@@ -306,6 +306,22 @@ import Testing
         #expect(BaysylDiagnosticSummary.exitSummary(metricPayloadJSON: Data(), fallbackBuild: "b/0") == nil)
     }
 
+    @Test("Daily use names CPU, disk writes and time in MetricKit's own units") func usageSummary() {
+        let payload = Data("""
+        {"metaData":{"applicationBuildVersion":"27"},"timeStampBegin":"2026-12-13 00:00","timeStampEnd":"2026-12-14 00:00",
+         "cpuMetrics":{"cumulativeCPUTime":"1234 sec"},
+         "diskIOMetrics":{"cumulativeLogicalWrites":"1074 MB"},
+         "applicationTimeMetrics":{"cumulativeForegroundTime":"900 sec","cumulativeBackgroundTime":"40000 sec"},
+         "networkTransferMetrics":{"cumulativeWifiUpload":"12 MB"}}
+        """.utf8)
+        let usage = BaysylDiagnosticSummary.usageSummary(metricPayloadJSON: payload, fallbackBuild: "b/0")
+        let expected = "Trio diagnostic: daily use; build 27; 2026-12-13 00:00 to 2026-12-14 00:00; cpu 1234 sec, "
+            + "disk writes 1074 MB, foreground 900 sec, background 40000 sec, wifi up 12 MB"
+        #expect(usage == expected)
+        #expect(BaysylDiagnosticSummary.usageSummary(metricPayloadJSON: Data("{}".utf8), fallbackBuild: "b/0") == nil)
+        #expect(BaysylDiagnosticSummary.usageSummary(metricPayloadJSON: Data(), fallbackBuild: "b/0") == nil)
+    }
+
     // MARK: Saved files
 
     @Test("Only the newest 20 diagnostic files are kept; other files are never chosen") func pruning() {
