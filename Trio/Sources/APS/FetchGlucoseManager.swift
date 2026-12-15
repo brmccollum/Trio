@@ -352,7 +352,10 @@ final class BaseFetchGlucoseManager: FetchGlucoseManager, Injectable {
 
         deviceDataManager.heartbeat(date: Date())
 
-        TelemetryClient.shared.checkAndSendIfOverdueInBackground()
+        // Bryan's fork, Dec 15 2026 (his yes): resolve optionally. Build 25 crashed at 10:14 pm Dec 14 here
+        // (EXC_BREAKPOINT in Container._resolve via TelemetryClient.shared's force-unwrap) when a CGM reading arrived
+        // while the container could not hand out TelemetryClient. Telemetry is skipped that once; nothing else changes.
+        TrioApp.resolver.resolve(TelemetryClient.self)?.checkAndSendIfOverdueInBackground()
 
         endBackgroundTaskSafely(&backgroundTaskID, taskName: "Glucose Store and Heartbeat Decision")
     }
