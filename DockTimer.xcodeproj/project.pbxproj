@@ -24,6 +24,7 @@
 		D0C000000000000000000034 /* VoiceNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000033 /* VoiceNotes.swift */; };
 		D0C00000000000000000002A /* CourseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000029 /* CourseView.swift */; };
 		D0C000000000000000000044 /* ReactionGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000043 /* ReactionGame.swift */; };
+		D0C000000000000000000046 /* SessionRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000045 /* SessionRecorder.swift */; };
 		D0C000000000000000000028 /* StartCam.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000027 /* StartCam.swift */; };
 		D0C000000000000000000026 /* MultiRace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000025 /* MultiRace.swift */; };
 		D0C000000000000000000024 /* LabsData.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000023 /* LabsData.swift */; };
@@ -62,6 +63,7 @@
 		D0C00000000000000000003F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D0C000000000000000000029 /* CourseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseView.swift; sourceTree = "<group>"; };
 		D0C000000000000000000043 /* ReactionGame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReactionGame.swift; sourceTree = "<group>"; };
+		D0C000000000000000000045 /* SessionRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRecorder.swift; sourceTree = "<group>"; };
 		D0C000000000000000000027 /* StartCam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartCam.swift; sourceTree = "<group>"; };
 		D0C000000000000000000025 /* MultiRace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiRace.swift; sourceTree = "<group>"; };
 		D0C000000000000000000023 /* LabsData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabsData.swift; sourceTree = "<group>"; };
@@ -134,6 +136,7 @@
 				D0C00000000000000000002D /* CourseCameraView.swift */,
 				D0C000000000000000000029 /* CourseView.swift */,
 				D0C000000000000000000043 /* ReactionGame.swift */,
+				D0C000000000000000000045 /* SessionRecorder.swift */,
 				D0C00000000000000000003B /* MacLink.swift */,
 				D0C00000000000000000003D /* MacLinkWire.swift */,
 				D0C000000000000000000035 /* RaceSound.swift */,
@@ -320,6 +323,7 @@
 				D0C00000000000000000002E /* CourseCameraView.swift in Sources */,
 				D0C00000000000000000002A /* CourseView.swift in Sources */,
 				D0C000000000000000000044 /* ReactionGame.swift in Sources */,
+				D0C000000000000000000046 /* SessionRecorder.swift in Sources */,
 				D0C00000000000000000003C /* MacLink.swift in Sources */,
 				D0C00000000000000000003E /* MacLinkWire.swift in Sources */,
 				D0C000000000000000000036 /* RaceSound.swift in Sources */,

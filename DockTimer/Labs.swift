@@ -99,6 +99,7 @@ struct LabsView: View {
         } header: {
             Text("Finishes")
         }
+        SessionLabsRows(timer: timer)
         Section {
             Toggle("Voice notes during a race", isOn: $labsVoiceNotes)
             NavigationLink {

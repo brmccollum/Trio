@@ -58,6 +58,7 @@ struct DockTimerApp: App {
 
     init() {
         _crashReport = State(initialValue: CrashLog.install())
+        AudioShare.atLaunch()
         // Ready for the Apple Watch tap pad even when the phone app is woken in the background.
         WatchLink.shared.activate()
     }
@@ -68,6 +69,7 @@ struct DockTimerApp: App {
                 .onAppear {
                     // Never let the screen dim or lock while timing.
                     UIApplication.shared.isIdleTimerDisabled = true
+                    SessionRecorder.shared.wake()
                 }
                 .onOpenURL { url in
                     if let count = Roster.load(url) {

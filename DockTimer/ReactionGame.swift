@@ -81,10 +81,8 @@ final class ReactionVoice: ObservableObject {
 
     func prepare() async {
         guard !ready else { return }
-        let session = AVAudioSession.sharedInstance()
         // Plays even with the ring switch on silent. If the timer is listening, leave its set-up alone.
-        if session.category != .playAndRecord { try? session.setCategory(.playback, mode: .default) }
-        try? session.setActive(true)
+        AudioShare.play()
 
         var format: AVAudioFormat?
         for word in Self.words {

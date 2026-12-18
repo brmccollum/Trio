@@ -130,10 +130,8 @@ final class GoListener: ObservableObject {
         CrashLog.note("listener begin")
         defer { CrashLog.note("listener begin done") }
         do {
+            try AudioShare.record()
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement,
-                                    options: [.mixWithOthers, .defaultToSpeaker])
-            try session.setActive(true)
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
             let inputLatency = session.inputLatency
@@ -315,8 +313,7 @@ final class SoundClip: ObservableObject {
 
     func play(from time: Double) {
         guard let url else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        AudioShare.play()
         if player == nil { player = try? AVAudioPlayer(contentsOf: url) }
         player?.currentTime = max(0, min(time, duration))
         player?.play()

@@ -99,6 +99,8 @@ final class StartCam: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
             let input = try AVCaptureDeviceInput(device: device)
             guard session.canAddInput(input) else { return .failed("The camera is busy.") }
             session.addInput(input)
+            // Video only: the camera must never touch the phone's sound (another app may be recording).
+            session.automaticallyConfiguresApplicationAudioSession = false
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: queue)
             guard session.canAddOutput(output) else { return .failed("The camera is busy.") }

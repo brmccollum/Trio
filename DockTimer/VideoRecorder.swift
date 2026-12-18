@@ -156,6 +156,8 @@ final class VideoRecorder: NSObject, ObservableObject, AVCaptureVideoDataOutputS
             let input = try AVCaptureDeviceInput(device: device)
             guard session.canAddInput(input) else { return .failed("The camera is busy.") }
             session.addInput(input)
+            // Video only: the camera must never touch the phone's sound (another app may be recording).
+            session.automaticallyConfiguresApplicationAudioSession = false
 
             output.alwaysDiscardsLateVideoFrames = true
             output.videoSettings = [

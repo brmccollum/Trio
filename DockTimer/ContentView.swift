@@ -30,6 +30,8 @@ struct ContentView: View {
     @AppStorage("finishLine") private var finishLine = FinishLine()
     @StateObject private var link = StartLink()
     @StateObject private var listener = GoListener()
+    @ObservedObject private var sessionRecorder = SessionRecorder.shared
+    @AppStorage("labsSession") private var sessionSound = false
     @StateObject private var location = LocationTracker()
     @StateObject private var clockSync = ClockSync()
     @AppStorage("labsOn") private var labsOn = false
@@ -393,6 +395,9 @@ struct ContentView: View {
             }
             if voiceNotes {
                 notesLine(timer.phase == .idle ? nil : timer.current)
+            }
+            if (labsOn && sessionSound) || sessionRecorder.isRecording {
+                SessionLine()
             }
     }
 

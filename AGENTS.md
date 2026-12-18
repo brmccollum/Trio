@@ -146,6 +146,22 @@ Charts). `ReactionGameState.playing` stops Listen for Go and voice notes acting 
 default to Bryan, Declyn, Lochlyn, Kannon, Whitney (`reactionPlayers`). Played in the simulator by `uitests`
 `GameT`; sound, loudness and Bluetooth delay are unchecked on a phone.
 
+Build 49: sharing the phone's sound, and Labs session recording. Bryan runs Voice Memos for an hour on the dock
+and opening Dock Timer stopped it. `AudioShare` (top of `RaceSound.swift`) is now the only place the audio session
+is set, always with `.mixWithOthers` (set at launch too), and both capture sessions have
+`automaticallyConfiguresApplicationAudioSession = false`. Unproven on a phone whether Voice Memos now survives
+(iOS may give the microphone to one app only), hence `SessionRecorder.swift` (project IDs ...45/46): one long sound
+recording made by Dock Timer itself (Labs switch `labsSession`, a start/stop line on the timer header, Labs >
+Recordings). Crash safety: `AVAudioRecorder` writes 10 s `.m4a` pieces to `Documents/Sessions/<id>/` (the next
+piece starts before the last is stopped; `tape.json` is rewritten at each change), `sessionTapeLive` in
+UserDefaults marks a running recording and `wake()` carries it on at the next launch. A kill loses only the piece
+being written. `TapeTimeline` joins pieces (drops overlaps and holes) and maps race `startedAt` to a place in the
+sound; review plays an `AVMutableComposition`; "Make one file to share" exports one `.m4a`. Checked in the
+simulator (`uitests` `SessionT`: record, kill, pick up, review). Unchecked on a phone: two recorders overlapping at
+a hand-over, running beside GoListener and RaceSound, an hour-long recording. Not done: recording while the app is
+in the background (needs the audio background mode; a piece is closed on leaving and a new one starts on return),
+and sending session recordings to the Mac.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

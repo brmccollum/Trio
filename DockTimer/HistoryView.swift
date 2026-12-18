@@ -438,8 +438,7 @@ struct RaceSoundRow: View {
                     player?.stop()
                     playing = false
                 } else {
-                    try? AVAudioSession.sharedInstance().setCategory(.playback)
-                    try? AVAudioSession.sharedInstance().setActive(true)
+                    AudioShare.play()
                     if player == nil { player = try? AVAudioPlayer(contentsOf: url) }
                     player?.currentTime = 0
                     playing = player?.play() ?? false
