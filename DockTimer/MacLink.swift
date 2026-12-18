@@ -62,17 +62,28 @@ final class MacSender: ObservableObject {
             repeat {
                 again = false
                 let items = Self.items(latest)
-                if items.isEmpty {
+                let extras = await TapeJoin.forMac(SessionRecorder.shared.tapes, races: latest)
+                if items.isEmpty, extras.isEmpty {
                     status = "No race videos to send."
                 } else {
                     status = "Looking for \(macName)…"
-                    status = await Self.transfer(items, key: key, macName: macName) { [weak self] text in
+                    status = await Self.transfer(items, extras: extras, key: key, macName: macName) { [weak self] text in
                         Task { @MainActor in self?.status = text }
                     }
                 }
             } while again
             busy = false
         }
+    }
+
+    /// Sends again with the races last given (a session recording has just finished).
+    func syncAgain() { sync(latest) }
+
+    /// A session recording for the Mac: one sound file and a small file describing it.
+    struct Extra: Sendable {
+        let name: String
+        let sound: URL
+        let details: Data
     }
 
     private struct Item: Sendable {
@@ -109,7 +120,7 @@ final class MacSender: ObservableObject {
     }
 
     /// Runs off the main thread: reading a gigabyte of video must not freeze the screen.
-    private nonisolated static func transfer(_ items: [Item], key: Data, macName: String,
+    private nonisolated static func transfer(_ items: [Item], extras: [Extra], key: Data, macName: String,
                                              progress: @escaping @Sendable (String) -> Void) async -> String {
         let found = await findMac(named: macName)
         guard let endpoint = found.endpoint else {
@@ -119,6 +130,7 @@ final class MacSender: ObservableObject {
         let connection = NWConnection(to: endpoint, using: MacLinkWire.parameters(key: key))
         defer { connection.cancel() }
         var sent = 0
+        var sentSounds = 0
         do {
             try await ready(connection)
             for (index, item) in items.enumerated() {
@@ -160,14 +172,37 @@ final class MacSender: ObservableObject {
                     _ = try await connection.receiveExactly(1)
                 }
             }
+            for (index, extra) in extras.enumerated() {
+                guard let data = try? Data(contentsOf: extra.sound, options: .mappedIfSafe), !data.isEmpty else { continue }
+                try await connection.sendAll(MacLinkWire.frame(.init(name: extra.name + ".m4a", size: Int64(data.count))))
+                if try await connection.receiveExactly(1)[0] == MacLinkWire.send {
+                    progress("Sending session recording \(index + 1) of \(extras.count) to \(macName)…")
+                    var from = 0
+                    while from < data.count {
+                        let to = min(data.count, from + MacLinkWire.chunk)
+                        try await connection.sendAll(data.subdata(in: from..<to))
+                        from = to
+                    }
+                    guard try await connection.receiveExactly(1)[0] == MacLinkWire.saved else {
+                        throw Problem(text: "\(macName) could not save a session recording.")
+                    }
+                    sentSounds += 1
+                }
+                try await connection.sendAll(MacLinkWire.frame(.init(name: extra.name + ".json", size: Int64(extra.details.count))))
+                if try await connection.receiveExactly(1)[0] == MacLinkWire.send {
+                    try await connection.sendAll(extra.details)
+                    _ = try await connection.receiveExactly(1)
+                }
+            }
         } catch let problem as Problem {
             return problem.text
         } catch {
             return sent > 0 ? "Sent \(sent) videos, then lost \(macName). The rest go next time."
                 : "Couldn't connect to \(macName). If it was set up again, scan its pairing code again."
         }
-        return sent == 0 ? "All \(items.count) race videos are on \(macName)."
-            : "Sent \(sent) new video\(sent == 1 ? "" : "s"). All \(items.count) are on \(macName)."
+        let sounds = extras.isEmpty ? "" : " \(extras.count) session recording\(extras.count == 1 ? "" : "s") too\(sentSounds > 0 ? " (\(sentSounds) new)" : "")."
+        return (sent == 0 ? "All \(items.count) race videos are on \(macName)."
+            : "Sent \(sent) new video\(sent == 1 ? "" : "s"). All \(items.count) are on \(macName).") + sounds
     }
 
     /// One answer only, however many callbacks fire.

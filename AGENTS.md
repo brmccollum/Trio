@@ -159,8 +159,15 @@ being written. `TapeTimeline` joins pieces (drops overlaps and holes) and maps r
 sound; review plays an `AVMutableComposition`; "Make one file to share" exports one `.m4a`. Checked in the
 simulator (`uitests` `SessionT`: record, kill, pick up, review). Unchecked on a phone: two recorders overlapping at
 a hand-over, running beside GoListener and RaceSound, an hour-long recording. Not done: recording while the app is
-in the background (needs the audio background mode; a piece is closed on leaving and a new one starts on return),
-and sending session recordings to the Mac.
+in the background (needs the audio background mode; a piece is closed on leaving and a new one starts on return).
+Bryan tried build 49 on the dock (2026-12-17): Voice Memos kept running beside Dock Timer and the session
+recording worked.
+
+Build 50: finished session recordings go to the paired Mac with the videos (`TapeJoin.forMac`, `MacSender.Extra`):
+`session_<date>_<id8>.m4a` (one joined file, made once in Caches/SessionsJoined) and a `.json` with the start time,
+the stretches, and each race start as seconds into the sound plus the race's file stem. The receiver needed no
+change. The join decodes and re-encodes (`TapeJoin.encode`, 64 kbit/s): a passthrough export added about 0.05 s
+at every join, which would drift race marks by many seconds over an hour. Checked simulator-to-Mac.
 
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.

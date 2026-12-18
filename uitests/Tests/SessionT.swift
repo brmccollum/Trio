@@ -46,4 +46,12 @@ final class SessionT: Base {
         if flag.exists { flag.tap(); sleep(2); shot("s-8-mark") } else { print("NOTE no race mark row") }
         XCTAssertTrue(app.state == .runningForeground, "app died")
     }
+    /// Presses "Open" on the simulator's "Open in Dock Timer?" question (after `simctl openurl`).
+    func testOpen() {
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(tapIf(board.buttons["Open"], 8), "no Open button")
+        sleep(40)
+        let allow = board.buttons["Allow"]
+        if allow.exists { allow.tap(); sleep(30) }
+    }
 }

@@ -53,8 +53,8 @@ struct SessionTape: Codable, Identifiable, Equatable {
 /// The pieces laid end to end, and how a place in that joined sound maps to the time of day.
 /// Pieces overlap a little where one hands over to the next (the overlap is dropped), and there are
 /// holes where the app was closed (the holes are skipped, not played as silence).
-struct TapeTimeline: Equatable {
-    struct Span: Equatable {
+struct TapeTimeline: Equatable, Codable {
+    struct Span: Equatable, Codable {
         var file: String
         /// Where this piece begins in the joined sound, in seconds.
         var at: Double
@@ -160,6 +160,7 @@ final class SessionRecorder: NSObject, ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.liveKey)
         self.tape = nil
         tapes.insert(tape, at: 0)
+        MacSender.shared.syncAgain()
     }
 
     /// Called once at launch: lists what is saved, and carries on a recording the app died in the middle of.
@@ -196,6 +197,7 @@ final class SessionRecorder: NSObject, ObservableObject {
     func delete(_ tape: SessionTape) {
         guard tape.id != self.tape?.id else { return }
         try? FileManager.default.removeItem(at: tape.folder)
+        TapeJoin.forget(tape)
         tapes.removeAll { $0.id == tape.id }
     }
 
@@ -463,24 +465,12 @@ struct SessionList: View {
     }
 }
 
-// MARK: - Review
+// MARK: - Joining the pieces
 
 @MainActor
-final class TapePlayer: ObservableObject {
-    @Published private(set) var timeline = TapeTimeline()
-    @Published private(set) var loading = true
-    @Published var position = 0.0
-    @Published private(set) var playing = false
-    @Published private(set) var shareFile: URL?
-    @Published private(set) var exporting = false
-
-    private let player = AVPlayer()
-    private var observer: Any?
-    private var composition: AVMutableComposition?
-    private var dragging = false
-
+enum TapeJoin {
     /// Joins the finished pieces into one sound, in order, leaving out overlaps and holes.
-    func load(_ tape: SessionTape) async {
+    static func build(_ tape: SessionTape) async -> (AVMutableComposition, TapeTimeline) {
         let plan = TapeTimeline(pieces: tape.pieces)
         let composition = AVMutableComposition()
         var built = TapeTimeline()
@@ -500,6 +490,139 @@ final class TapePlayer: ObservableObject {
                 }
             }
         }
+        return (composition, built)
+    }
+
+    /// Writes the joined sound as one file, at the size it was recorded at. The sound is decoded and
+    /// encoded again so every second lands exactly where the timeline says (copying the pieces across
+    /// untouched adds a few hundredths of a second at every join, which adds up over an hour).
+    static func write(_ composition: AVMutableComposition, to url: URL) async -> Bool {
+        try? FileManager.default.removeItem(at: url)
+        if await encode(composition, to: url) { return true }
+        try? FileManager.default.removeItem(at: url)
+        guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleM4A) else { return false }
+        export.outputURL = url
+        export.outputFileType = .m4a
+        await export.export()
+        return export.status == .completed
+    }
+
+    private static func encode(_ composition: AVMutableComposition, to url: URL) async -> Bool {
+        guard let track = composition.tracks(withMediaType: .audio).first,
+              let reader = try? AVAssetReader(asset: composition),
+              let writer = try? AVAssetWriter(outputURL: url, fileType: .m4a) else { return false }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 44_100,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ])
+        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 44_100,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64_000,
+        ])
+        input.expectsMediaDataInRealTime = false
+        guard reader.canAdd(output), writer.canAdd(input) else { return false }
+        reader.add(output)
+        writer.add(input)
+        guard reader.startReading(), writer.startWriting() else { return false }
+        writer.startSession(atSourceTime: .zero)
+        let queue = DispatchQueue(label: "DockTimer.sessionJoin", qos: .utility)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            input.requestMediaDataWhenReady(on: queue) {
+                while input.isReadyForMoreMediaData {
+                    if let buffer = output.copyNextSampleBuffer(), input.append(buffer) { continue }
+                    input.markAsFinished()
+                    done.resume()
+                    return
+                }
+            }
+        }
+        await writer.finishWriting()
+        return writer.status == .completed && reader.status == .completed
+    }
+
+    private static var cache: URL {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SessionsJoined", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    /// A finished recording as one file (made once and kept), with how its seconds map to the time of day.
+    static func whole(_ tape: SessionTape) async -> (file: URL, timeline: TapeTimeline)? {
+        let file = cache.appendingPathComponent(tape.id.uuidString + ".m4a")
+        let map = cache.appendingPathComponent(tape.id.uuidString + ".json")
+        if FileManager.default.fileExists(atPath: file.path), let data = try? Data(contentsOf: map),
+           let timeline = try? JSONDecoder().decode(TapeTimeline.self, from: data) {
+            return (file, timeline)
+        }
+        let (composition, timeline) = await build(tape)
+        guard timeline.length > 0, await write(composition, to: file),
+              let data = try? JSONEncoder().encode(timeline) else { return nil }
+        try? data.write(to: map, options: .atomic)
+        return (file, timeline)
+    }
+
+    static func forget(_ tape: SessionTape) {
+        try? FileManager.default.removeItem(at: cache.appendingPathComponent(tape.id.uuidString + ".m4a"))
+        try? FileManager.default.removeItem(at: cache.appendingPathComponent(tape.id.uuidString + ".json"))
+    }
+
+    /// What goes to the paired Mac for each finished recording: the sound as one file, and a small file
+    /// saying when it began and where each race starts in it.
+    static func forMac(_ tapes: [SessionTape], races: [Race]) async -> [MacSender.Extra] {
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd_HHmmss"
+        var extras: [MacSender.Extra] = []
+        for tape in tapes {
+            guard let (file, timeline) = await whole(tape) else { continue }
+            let name = "session_\(stamp.string(from: tape.startedAt))_\(tape.id.uuidString.prefix(8))"
+            let starts: [[String: Any]] = races.compactMap { race in
+                guard let at = timeline.position(of: race.startedAt) else { return nil }
+                return ["race": race.label, "secondsIntoSound": at, "startedAtUnix": race.startedAt.timeIntervalSince1970,
+                        "raceFiles": "\(stamp.string(from: race.startedAt))_\(race.id.uuidString.prefix(8))"]
+            }
+            .sorted { ($0["secondsIntoSound"] as? Double ?? 0) < ($1["secondsIntoSound"] as? Double ?? 0) }
+            let details: [String: Any] = [
+                "savedAs": name + ".m4a",
+                "startedAtUnix": tape.startedAt.timeIntervalSince1970,
+                "seconds": timeline.length,
+                // Where the sound was not continuous (the app was closed): each stretch and when it began.
+                "stretches": timeline.spans.map { ["secondsIntoSound": $0.at, "startedAtUnix": $0.start.timeIntervalSince1970, "seconds": $0.length] },
+                "raceStarts": starts,
+            ]
+            let data = (try? JSONSerialization.data(withJSONObject: details, options: [.prettyPrinted, .sortedKeys])) ?? Data()
+            extras.append(.init(name: name, sound: file, details: data))
+        }
+        return extras
+    }
+}
+
+// MARK: - Review
+
+@MainActor
+final class TapePlayer: ObservableObject {
+    @Published private(set) var timeline = TapeTimeline()
+    @Published private(set) var loading = true
+    @Published var position = 0.0
+    @Published private(set) var playing = false
+    @Published private(set) var shareFile: URL?
+    @Published private(set) var exporting = false
+
+    private let player = AVPlayer()
+    private var observer: Any?
+    private var composition: AVMutableComposition?
+    private var dragging = false
+
+    func load(_ tape: SessionTape) async {
+        let (composition, built) = await TapeJoin.build(tape)
         self.composition = composition
         timeline = built
         player.replaceCurrentItem(with: AVPlayerItem(asset: composition))
@@ -553,12 +676,7 @@ final class TapePlayer: ObservableObject {
         exporting = true
         defer { exporting = false }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name + ".m4a")
-        try? FileManager.default.removeItem(at: url)
-        guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleM4A) else { return }
-        export.outputURL = url
-        export.outputFileType = .m4a
-        await export.export()
-        if export.status == .completed { shareFile = url }
+        if await TapeJoin.write(composition, to: url) { shareFile = url }
     }
 
     func close() {
