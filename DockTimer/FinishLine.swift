@@ -39,9 +39,10 @@ struct FinishLineOverlay: View {
                     path.move(to: a)
                     path.addLine(to: b)
                 }
-                .stroke(Neon.line, style: StrokeStyle(lineWidth: editable ? 2.5 : 1.5, lineCap: .round))
-                .shadow(color: Neon.line, radius: 3)
-                .shadow(color: Neon.line.opacity(0.7), radius: 8)
+                // See-through, with only a faint glow, so a bow crossing the line shows through it.
+                .stroke(Neon.line.opacity(0.55), style: StrokeStyle(lineWidth: editable ? 2.5 : 1.5, lineCap: .round))
+                .shadow(color: Neon.line.opacity(0.35), radius: 3)
+                .shadow(color: Neon.line.opacity(0.2), radius: 8)
                 .allowsHitTesting(false)
 
                 if editable {
