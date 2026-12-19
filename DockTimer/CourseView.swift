@@ -117,6 +117,33 @@ struct CourseView: View {
             } footer: {
                 Text("Shows the buoys with their names and a dotted yellow line along the whole course, laid over the water. GPS and compass errors can shift it by several metres.")
             }
+            Section {
+                Button("Start a line here (my GPS position)") {
+                    guard let here = location.last else { return }
+                    course.lineA = Course.Mark(latitude: here.coordinate.latitude, longitude: here.coordinate.longitude)
+                    course.lineB = nil
+                    courseOnTimer = true
+                }
+                .disabled(location.last == nil)
+                if let a = course.lineA {
+                    if let b = course.lineB {
+                        let bearing = CourseMath.bearing(from: a, to: b)
+                        Text(String(format: "Line: %.0f m long, heading %.0f° (%@)", a.location.distance(from: b.location),
+                                    bearing, CourseMath.compassWord(bearing)))
+                    } else {
+                        Text("Line started. Now go to the timer's Video screen and drag the blue dot to where the line should end.")
+                            .foregroundColor(.secondary)
+                    }
+                    Button("Remove the line", role: .destructive) {
+                        course.lineA = nil
+                        course.lineB = nil
+                    }
+                }
+            } header: {
+                Text("A line you can drag")
+            } footer: {
+                Text("Stand where the line should start and tap the button. Then, on the timer's Video screen (not during a race), a blue line runs from that spot across the water: drag the blue dot at its far end to put it where you want. It stays there as you move or turn the phone. A guide to look at only: it changes no times. Placed by GPS and the compass, so expect it to be a few metres off.")
+            }
             Section("Place marks") {
                 Picker("Placing", selection: $placing) {
                     Text("Nothing (look only)").tag(Placing?.none)

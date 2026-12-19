@@ -236,13 +236,17 @@ struct VideoReviewView: View {
                     if screen.size.width > screen.size.height {
                         HStack(spacing: 0) {
                             videoArea(race, file: file)
-                            ScrollView { controls(race) }
-                                .frame(width: min(360, screen.size.width * 0.42))
+                            VStack(spacing: 0) {
+                                ScrollView { controls(race) }
+                                bottomBar
+                            }
+                            .frame(width: min(360, screen.size.width * 0.42))
                         }
                     } else {
                         VStack(spacing: 0) {
                             videoArea(race, file: file)
                             controls(race)
+                            bottomBar
                         }
                     }
                 }
@@ -451,33 +455,63 @@ struct VideoReviewView: View {
         }
     }
 
+    /// True while a race started from this page is on the water (this page is still the race before it).
+    private var nextRunning: Bool { timer.phase == .running && timer.current?.id != raceID }
+
+    /// Along the bottom, under the thumbs: Done, and the start of the next race.
+    private var bottomBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                dismiss()
+            } label: {
+                Text(nextRunning ? "Timer" : "Done")
+                    .font(.title3.weight(.bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: onStartNext == nil ? .infinity : 120, minHeight: 56)
+                    .liquidBackground(tint: nextRunning ? .red : .black, cornerRadius: 18)
+            }
+            .accessibilityIdentifier("reviewDone")
+            if let onStartNext {
+                if nextRunning {
+                    // The next race is running and being filmed; this page still edits the one before.
+                    TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                        VStack(spacing: 0) {
+                            Text("Next race running").font(.caption.weight(.bold))
+                            Text(formatTime(timer.elapsed())).font(.title3.weight(.black).monospacedDigit())
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .liquidBackground(tint: .red, cornerRadius: 18)
+                    }
+                    .accessibilityIdentifier("nextRunning")
+                } else {
+                    // Fires on finger-down with the touch's own timestamp, like the big pad on the timer.
+                    TapPad(color: .systemGreen, acceptsKeyboard: false) { timestamp in
+                        onStartNext(timestamp)
+                    }
+                    .overlay(
+                        Text("START next race")
+                            .font(.title3.weight(.black))
+                            .foregroundColor(.black.opacity(0.75))
+                            .allowsHitTesting(false)
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityElement()
+                    .accessibilityLabel("START next race")
+                    .accessibilityIdentifier("startNext")
+                    .accessibilityAddTraits(.isButton)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+
     private func topBar(file: String) -> some View {
         HStack {
-            Button("Done") { dismiss() }
-                .font(.title3.weight(.bold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 24)
-                .frame(height: 50)
-                .liquidBackground(tint: .black, cornerRadius: 25)
-            if let onStartNext {
-                // Fires on finger-down with the touch's own timestamp, like the big pad on the timer.
-                TapPad(color: .systemGreen, acceptsKeyboard: false) { timestamp in
-                    onStartNext(timestamp)
-                }
-                .overlay(
-                    Text("START next")
-                        .font(.headline.weight(.black))
-                        .foregroundColor(.black.opacity(0.75))
-                        .allowsHitTesting(false)
-                )
-                .frame(width: 128, height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-                .accessibilityElement()
-                .accessibilityLabel("START next race")
-                .accessibilityIdentifier("startNext")
-                .accessibilityAddTraits(.isButton)
-            }
-            Spacer()
             Button {
                 adjustingStart = true
             } label: {

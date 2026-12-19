@@ -400,8 +400,66 @@ final class CourseSight: ObservableObject {
 
 /// The buoys, their names and the dotted course lines drawn over the timer's camera picture, placed by
 /// GPS and compass. A guide to where things are, a few metres off; never something to judge by.
+/// Where things on the water land on the screen, and back again: from where the phone is (GPS), which way
+/// it points (the rotation: rows are the phone's right, top and out-of-screen axes in north, west, up) and
+/// how wide the camera sees.
+struct SightProjector {
+    let rect: CGRect
+    let focal: Double
+    let rotation: CMRotationMatrix
+    let facing: UIInterfaceOrientation
+    let me: Course.Mark
+    let eyeHeight: Double
+
+    /// A spot `up` metres above the water at `mark`, on the screen; nil when it is behind the phone.
+    func spot(_ mark: Course.Mark, up: Double = 0) -> (point: CGPoint, side: Double)? {
+        let flat = CourseMath.local(mark, from: me)
+        // North, west, up from the phone.
+        let n = flat.y, w = -flat.x, u = up - eyeHeight
+        let x = rotation.m11 * n + rotation.m12 * w + rotation.m13 * u
+        let y = rotation.m21 * n + rotation.m22 * w + rotation.m23 * u
+        let depth = -(rotation.m31 * n + rotation.m32 * w + rotation.m33 * u)
+        // Across and up the screen as it is turned now.
+        let across: Double, rise: Double
+        switch facing {
+        case .landscapeRight: across = -y; rise = x
+        case .landscapeLeft: across = y; rise = -x
+        default: across = x; rise = y
+        }
+        guard depth > 1 else { return nil }
+        return (CGPoint(x: rect.midX + focal * across / depth, y: rect.midY - focal * rise / depth), across)
+    }
+
+    /// The reverse: the spot on the water under this point of the screen. A point at or above the horizon
+    /// gives the spot `farthest` metres away in that direction.
+    func water(at point: CGPoint, farthest: Double = 600) -> Course.Mark? {
+        let across = Double(point.x - rect.midX) / focal, rise = Double(rect.midY - point.y) / focal
+        let x: Double, y: Double
+        switch facing {
+        case .landscapeRight: x = rise; y = -across
+        case .landscapeLeft: x = -rise; y = across
+        default: x = across; y = rise
+        }
+        // The ray through that point, in north, west, up (the rotation turned back; depth is -z).
+        let z = -1.0
+        let n = rotation.m11 * x + rotation.m21 * y + rotation.m31 * z
+        let w = rotation.m12 * x + rotation.m22 * y + rotation.m32 * z
+        let u = rotation.m13 * x + rotation.m23 * y + rotation.m33 * z
+        let flat = (n * n + w * w).squareRoot()
+        guard flat > 1e-6 else { return nil }
+        var reach = farthest
+        if u < 0 { reach = min(farthest, eyeHeight / -u * flat) }
+        return CourseMath.mark(east: -w / flat * reach, north: n / flat * reach, from: me)
+    }
+}
+
 struct CourseOnCamera: View {
     let course: Course
+    /// Labs guide line: called with the new far end when its dot is dragged. Nil: the dot is not shown.
+    var onMoveLine: ((Course.Mark) -> Void)? = nil
+    /// The far end while the dot is being dragged (saved when the finger lifts).
+    @State private var dragging: Course.Mark?
+    @State private var dragPoint: CGPoint?
     let videoSize: CGSize
     /// Degrees seen along the long side of the picture; 0 when unknown.
     let fieldOfView: Double
@@ -418,6 +476,7 @@ struct CourseOnCamera: View {
         GeometryReader { geo in
             let rect = AVMakeRect(aspectRatio: videoSize, insideRect: CGRect(origin: .zero, size: geo.size))
             let facing = OrientationLock.facing
+            ZStack(alignment: .topLeading) {
             Canvas { context, _ in
                 #if targetEnvironment(simulator)
                 let turned: CMRotationMatrix? = sight.rotation == nil ? nil : CourseSight.pretend(facing)
@@ -434,23 +493,10 @@ struct CourseOnCamera: View {
                 let degrees = fieldOfView > 20 && fieldOfView < 130 ? fieldOfView : 70
                 let focal = Double(max(rect.width, rect.height)) / 2 / tan(degrees * .pi / 360)
 
-                /// A spot `up` metres above the water at `mark`, on the screen; nil when it is behind the phone.
+                let projector = SightProjector(rect: rect, focal: focal, rotation: rotation, facing: facing,
+                                               me: me, eyeHeight: Self.eyeHeight)
                 func spot(_ mark: Course.Mark, up: Double = 0) -> (point: CGPoint, side: Double)? {
-                    let flat = CourseMath.local(mark, from: me)
-                    // North, west, up from the phone.
-                    let n = flat.y, w = -flat.x, u = up - Self.eyeHeight
-                    let x = rotation.m11 * n + rotation.m12 * w + rotation.m13 * u
-                    let y = rotation.m21 * n + rotation.m22 * w + rotation.m23 * u
-                    let depth = -(rotation.m31 * n + rotation.m32 * w + rotation.m33 * u)
-                    // Across and up the screen as it is turned now.
-                    let across: Double, rise: Double
-                    switch facing {
-                    case .landscapeRight: across = -y; rise = x
-                    case .landscapeLeft: across = y; rise = -x
-                    default: across = x; rise = y
-                    }
-                    guard depth > 1 else { return nil }
-                    return (CGPoint(x: rect.midX + focal * across / depth, y: rect.midY - focal * rise / depth), across)
+                    projector.spot(mark, up: up)
                 }
 
                 func line(_ a: Course.Mark, _ b: Course.Mark, color: Color, dashed: Bool) {
@@ -478,6 +524,16 @@ struct CourseOnCamera: View {
                 for leg in course.legs { line(leg.from, leg.to, color: .yellow, dashed: true) }
                 if let a = course.startA, let b = course.startB { line(a, b, color: .green, dashed: false) }
                 if let a = course.finishA, let b = course.finishB { line(a, b, color: Neon.line, dashed: false) }
+                // The guide line: from the marked spot to wherever its far end was dragged.
+                if let a = course.lineA, let b = dragging ?? course.lineB {
+                    line(a, b, color: .cyan, dashed: false)
+                    if let end = spot(b), rect.contains(end.point) {
+                        let metres = a.location.distance(from: b.location)
+                        let y = min(max(end.point.y - 34, rect.minY + top + 14), rect.maxY - bottom - 14)
+                        note(String(format: "Line  %.0f m", metres), at: CGPoint(x: end.point.x, y: y), in: &context,
+                             color: .cyan)
+                    }
+                }
 
                 var leftRow = 0, rightRow = 0
                 for (index, buoy) in course.buoys.enumerated() {
@@ -521,8 +577,11 @@ struct CourseOnCamera: View {
                     }
                 }
             }
+            .allowsHitTesting(false)
+            lineDot(rect: rect, facing: facing)
+            }
+            .coordinateSpace(name: "sight")
         }
-        .allowsHitTesting(false)
         .onAppear {
             location.start()
             sight.start()
@@ -530,6 +589,68 @@ struct CourseOnCamera: View {
         .onDisappear {
             location.stop()
             sight.stop()
+        }
+    }
+
+    private func projector(rect: CGRect, facing: UIInterfaceOrientation) -> SightProjector? {
+        #if targetEnvironment(simulator)
+        let turned: CMRotationMatrix? = sight.rotation == nil ? nil : CourseSight.pretend(facing)
+        #else
+        let turned = sight.rotation
+        #endif
+        guard let here = location.last, let rotation = turned else { return nil }
+        let degrees = fieldOfView > 20 && fieldOfView < 130 ? fieldOfView : 70
+        return SightProjector(rect: rect, focal: Double(max(rect.width, rect.height)) / 2 / tan(degrees * .pi / 360),
+                              rotation: rotation, facing: facing,
+                              me: Course.Mark(latitude: here.coordinate.latitude, longitude: here.coordinate.longitude),
+                              eyeHeight: Self.eyeHeight)
+    }
+
+    /// The dot at the guide line's far end: drag it and the end follows the finger across the water.
+    /// When the end is not in the picture (or not set yet) the dot waits in the middle.
+    @ViewBuilder
+    private func lineDot(rect: CGRect, facing: UIInterfaceOrientation) -> some View {
+        if course.lineA != nil, let onMoveLine, let projector = projector(rect: rect, facing: facing) {
+            // Where the dot can be reached: clear of the header above and the tap pad below.
+            let safe = CGRect(x: rect.minX + 22, y: rect.minY + top + 22,
+                              width: max(1, rect.width - 44), height: max(1, rect.height - top - bottom - 24))
+            let shown = (dragging ?? course.lineB).flatMap { projector.spot($0)?.point }.flatMap { safe.contains($0) ? $0 : nil }
+            let waiting = shown == nil && dragPoint == nil
+            let at = dragPoint ?? shown ?? CGPoint(x: safe.midX, y: safe.midY + safe.height * 0.15)
+            ZStack {
+                Circle().fill(Color.cyan.opacity(waiting ? 0.55 : 0.9))
+                Circle().stroke(Color.black.opacity(0.6), lineWidth: 2)
+                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                    .font(.footnote.weight(.bold)).foregroundColor(.black)
+            }
+            .frame(width: 44, height: 44)
+            .overlay(alignment: .bottom) {
+                if waiting {
+                    Text("Drag to set the line's end")
+                        .font(.caption.weight(.bold)).foregroundColor(.cyan)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.black.opacity(0.6), in: Capsule())
+                        .fixedSize()
+                        .offset(y: 30)
+                }
+            }
+            .contentShape(Circle().inset(by: -10))
+            .position(at)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("sight"))
+                    .onChanged { value in
+                        dragPoint = value.location
+                        if let mark = projector.water(at: value.location) { dragging = mark }
+                    }
+                    .onEnded { _ in
+                        if let mark = dragging { onMoveLine(mark) }
+                        dragging = nil
+                        dragPoint = nil
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Line end")
+            .accessibilityIdentifier("lineDot")
         }
     }
 

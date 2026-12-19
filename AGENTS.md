@@ -180,6 +180,22 @@ simulator (`uitests` `SaveT`). Also: the timer's own video review has a green "S
 review and calls `handleTap`; filming starts when the camera is back via `filmIfRacing`). Untested: the simulator has
 no camera, so that review never opens there.
 
+Build 52: (1) Review page: adjustments (Start, save, share) along the top, `bottomBar` with Done and "START next
+race" along the bottom. START next no longer closes the review: the next race starts and films behind it
+(`ContentView` calls `camera.startPreview()` then `handleTap`), the page keeps editing the race before, the bar shows
+"Next race running" with the clock, and Done reads "Timer". Untested: the simulator has no camera so this review
+never opens there (layout seen from History's review, `uitests` `LineT/testReviewLayout`); on a phone watch for heat
+with 240 fps filming behind the review's decoding. (2) Start page: steps of 1 and 10 s and a typed amount, for a
+START hit by accident. (3) Labs guide line (`Course.lineA/lineB`, Course page "A line you can drag"): `lineA` is
+marked by GPS; on the Video screen `CourseOnCamera.lineDot` is a dot at the far end, dragged with
+`SightProjector.water(at:)` (screen point back to a spot on the water, capped at 600 m at or above the horizon; the
+reverse of `spot`, which was lifted out of the Canvas into `SightProjector`). Saved when the finger lifts; no dot
+during a race. The course overlay now sits above the finish-line overlay so the dot gets touches. A guide only.
+Checked in the simulator with the pretend compass (`uitests` `LineT/testLine`; launch argument `-testCourse` takes
+a course share code), which proves only that drawing and dragging agree with each other: the same never-checked
+assumptions as build 47 (rotation axes, landscape swap, 2 m eye height) apply, and from 2 m up everything beyond
+about 50 m is squeezed into a thin band under the horizon, so far ends are coarse to place.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

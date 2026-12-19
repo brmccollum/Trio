@@ -18,13 +18,17 @@ struct Course: Codable, Equatable, RawRepresentable {
     var finishA: Mark?
     var finishB: Mark?
     var buoys: [Mark] = []
+    /// A guide line: it starts at a spot marked by standing there (`lineA`), and its other end is dragged
+    /// into place on the timer's Video screen (`lineB`). Optional so older courses load.
+    var lineA: Mark?
+    var lineB: Mark?
 
     var hasMarks: Bool {
-        startA != nil || startB != nil || finishA != nil || finishB != nil || !buoys.isEmpty
+        startA != nil || startB != nil || finishA != nil || finishB != nil || !buoys.isEmpty || lineA != nil
     }
 
     private enum CodingKeys: String, CodingKey {
-        case startA, startB, finishA, finishB, buoys
+        case startA, startB, finishA, finishB, buoys, lineA, lineB
     }
 
     init() {}
@@ -37,6 +41,8 @@ struct Course: Codable, Equatable, RawRepresentable {
         finishA = try container.decodeIfPresent(Mark.self, forKey: .finishA)
         finishB = try container.decodeIfPresent(Mark.self, forKey: .finishB)
         buoys = try container.decodeIfPresent([Mark].self, forKey: .buoys) ?? []
+        lineA = try container.decodeIfPresent(Mark.self, forKey: .lineA)
+        lineB = try container.decodeIfPresent(Mark.self, forKey: .lineB)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -46,6 +52,8 @@ struct Course: Codable, Equatable, RawRepresentable {
         try container.encodeIfPresent(finishA, forKey: .finishA)
         try container.encodeIfPresent(finishB, forKey: .finishB)
         try container.encode(buoys, forKey: .buoys)
+        try container.encodeIfPresent(lineA, forKey: .lineA)
+        try container.encodeIfPresent(lineB, forKey: .lineB)
     }
 
     init?(rawValue: String) {
@@ -63,7 +71,8 @@ struct Course: Codable, Equatable, RawRepresentable {
 
     static func == (lhs: Course, rhs: Course) -> Bool {
         lhs.startA == rhs.startA && lhs.startB == rhs.startB &&
-        lhs.finishA == rhs.finishA && lhs.finishB == rhs.finishB && lhs.buoys == rhs.buoys
+        lhs.finishA == rhs.finishA && lhs.finishB == rhs.finishB && lhs.buoys == rhs.buoys &&
+        lhs.lineA == rhs.lineA && lhs.lineB == rhs.lineB
     }
 
     /// A short text anyone can paste into Dock Timer to load the same course.
@@ -122,6 +131,13 @@ enum CourseMath {
         let x = (p.longitude - origin.longitude) * .pi / 180 * r * cos(origin.latitude * .pi / 180)
         let y = (p.latitude - origin.latitude) * .pi / 180 * r
         return (x, y)
+    }
+
+    /// The spot `east` and `north` metres from `origin` (the reverse of `local`).
+    static func mark(east: Double, north: Double, from origin: Course.Mark) -> Course.Mark {
+        let r = 6_371_000.0
+        return Course.Mark(latitude: origin.latitude + north / r * 180 / .pi,
+                           longitude: origin.longitude + east / (r * cos(origin.latitude * .pi / 180)) * 180 / .pi)
     }
 
     /// Compass bearing from one mark to another, degrees from true north.

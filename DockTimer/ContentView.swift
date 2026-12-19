@@ -84,13 +84,15 @@ struct ContentView: View {
                             top: geo.safeAreaInsets.top + (wide ? Self.barHeight : headerHeight) + 10,
                             leading: geo.safeAreaInsets.leading + 8, bottom: 0,
                             trailing: geo.safeAreaInsets.trailing + 8))
+                        FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
+                                          editable: timer.phase != .running && camera.status == .ready)
                         if labsOn, courseOnTimer, course.hasMarks, camera.status == .ready {
-                            CourseOnCamera(course: course, videoSize: camera.videoSize, fieldOfView: camera.fieldOfView,
+                            CourseOnCamera(course: course,
+                                           onMoveLine: timer.phase == .running ? nil : { course.lineB = $0 },
+                                           videoSize: camera.videoSize, fieldOfView: camera.fieldOfView,
                                            top: geo.safeAreaInsets.top + (wide ? Self.barHeight : headerHeight),
                                            bottom: geo.size.height * (wide ? 0.3 : 0.36) + 20)
                         }
-                        FinishLineOverlay(line: $finishLine, videoSize: camera.videoSize,
-                                          editable: timer.phase != .running && camera.status == .ready)
                     }
                     .ignoresSafeArea()
                     VStack(spacing: 0) {
@@ -144,11 +146,12 @@ struct ContentView: View {
         }
         .fullScreenCover(item: $review) { target in
             VideoReviewView(timer: timer, raceID: target.id, onStartNext: multiRace ? nil : { timestamp in
-                // The race under review was filed at STOP; close the page and start the next one from
-                // the instant of this touch. Filming begins as soon as the camera is back.
+                // The race under review was filed at STOP. Start the next one from the instant of this touch
+                // and leave this page open, so the race before can still be edited while the new one runs.
+                // The camera was resting behind the review; filming begins as soon as it is back.
                 guard timer.phase != .running else { return }
                 padLocked = false
-                review = nil
+                if mode == .video { camera.startPreview() }
                 handleTap(timestamp)
             })
         }
@@ -166,6 +169,12 @@ struct ContentView: View {
             StarterView(link: link)
         }
         .onAppear {
+            #if targetEnvironment(simulator)
+            // Simulator tests hand over a course as a share code (launch argument -testCourse).
+            if let code = UserDefaults.standard.string(forKey: "testCourse"), let given = Course.from(code: code) {
+                course = given
+            }
+            #endif
             syncFacing()
             updateTurning()
             if mode == .video { camera.startPreview() }

@@ -568,7 +568,22 @@ struct AdjustStartView: View {
     let raceID: UUID
     @Environment(\.dismiss) private var dismiss
     @State private var delta = 0.0
+    @State private var typed = ""
     @StateObject private var clip = SoundClip()
+
+    /// What was typed, as seconds ("-12.5", "−12,5" and "+3" all count).
+    private var typedValue: Double? {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(text), abs(value) < 3600 else { return nil }
+        return value
+    }
+
+    private func useTyped() {
+        guard let value = typedValue else { return }
+        delta = (value * 100).rounded() / 100
+        typed = ""
+    }
 
     var body: some View {
         NavigationStack {
@@ -615,6 +630,24 @@ struct AdjustStartView: View {
                 step("−0.01", -0.01)
                 step("+0.01", 0.01)
                 step("+0.1", 0.1)
+            }
+            // For a START hit by accident well before the real one: whole seconds, or the exact amount.
+            HStack(spacing: 8) {
+                step("−10", -10)
+                step("−1", -1)
+                step("+1", 1)
+                step("+10", 10)
+            }
+            HStack(spacing: 8) {
+                TextField("Or type seconds, like -12.5", text: $typed)
+                    .keyboardType(.numbersAndPunctuation)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .onSubmit { useTyped() }
+                    .accessibilityIdentifier("startTyped")
+                Button("Set") { useTyped() }
+                    .buttonStyle(.bordered)
+                    .disabled(typedValue == nil)
             }
             Text("+ means the real start was earlier, so times get longer")
                 .font(.caption)

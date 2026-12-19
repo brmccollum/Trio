@@ -7,7 +7,7 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 1. Hit the big green **START** pad on "go".
 2. Tap the pad once per boat as it crosses the line. Every finger that lands is a split, so two fingers at once give two splits.
 3. Tap **STOP** when the race is over.
-4. **STOP** saves the race to **History** straight away. The pad turns back into **START (next race)** a moment later: one touch starts the next one. **Reset** clears the screen without starting another. In Video mode the review page that opens after STOP also has a green **START next** button beside Done, to start the next race from there.
+4. **STOP** saves the race to **History** straight away. The pad turns back into **START (next race)** a moment later: one touch starts the next one. **Reset** clears the screen without starting another. In Video mode the review page that opens after STOP has **Done** and a green **START next race** button along the bottom. START next race starts the clock and the filming but leaves the review open, so you can keep fixing the race before; the bar shows the new race's clock, and **Timer** takes you back to tap its finishes. To take off a START hit by accident, tap **Start** at the top of the review: steps of 0.01, 0.1, 1 and 10 seconds, or type the amount.
 
 **If the app closes mid-race** (a crash, a swipe away, even the phone restarting), open it again: the race picks up where it left off, with the clock running from the real start and every finish so far still there. The multi-race board does the same. A video being filmed at that moment is lost; filming starts again when the app reopens in Video mode. A race left more than 6 hours is not picked up.
 
@@ -115,6 +115,8 @@ With **Film each start** on (under the starter's START), the starter phone's cam
 **If the app closes by itself:** the next time it opens it says so and offers **Copy the report**; the report is also in History > Labs. Paste it to whoever looks after the app.
 
 **The whole course at once:** with two or more buoys, a dotted yellow line joins them in order (and closes the loop with three or more) on the map and in **View course in camera**, where each buoy also gets a pole and its name. **Your buoys** lists each leg's length and one lap.
+
+**A line you can drag:** on Labs > Course, stand where the line should start and tap **Start a line here**. Then on the timer's Video screen a blue line runs from that spot across the water; drag the blue dot at its far end to put it where you want (not during a race). It stays there as you move or turn the phone. It is a guide to look at only and changes no times; GPS and the compass put it a few metres off.
 
 **The course on the timer:** in Video mode, with Labs on and buoys or lines on your course, the timer's camera shows them where they are: an orange pole on each buoy with its name and distance, the dotted yellow course between them, and the start and finish lines. A buoy that is out of the picture is listed at the left or right edge with an arrow for which way to turn. It is placed by GPS and the compass, so it is a guide a few metres off, and it is not saved into the race video. Turn it off with **Show the course on the timer's Video screen** on the Course page.
 
