@@ -196,6 +196,10 @@ a course share code), which proves only that drawing and dragging agree with eac
 assumptions as build 47 (rotation axes, landscape swap, 2 m eye height) apply, and from 2 m up everything beyond
 about 50 m is squeezed into a thin band under the horizon, so far ends are coarse to place.
 
+Build 53: on the sideways Video screen the notes box under the bar (voice notes, start notes, link lines) can be
+dragged anywhere between the bar and the pad and stays there (`notesBoxX/Y` in UserDefaults, `landscapeBar(_:)`).
+Bryan: it sat on the left, over the racers. Checked in the simulator (`uitests` `LineT/testNotesBox`).
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

@@ -39,4 +39,20 @@ final class LineT: Base {
             app.buttons["reviewDone"].tap(); sleep(1)
         }
     }
+    /// Sideways Video screen: the notes box under the bar can be dragged across and stays there.
+    func testNotesBox() {
+        let args = ["-timerMode","Video","-fakeCamera","-labsOn","YES","-labsVoiceNotes","YES","-labsMultiRace","NO",
+                    "-courseOnTimer","NO","-notesBoxX","0","-notesBoxY","0"]
+        launch(args); _ = rot(.landscapeLeft); sleep(2)
+        let box = app.descendants(matching: .any).matching(identifier: "notesBox").firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 6), "no notes box")
+        let before = box.frame
+        shot("n-1-left")
+        box.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.3, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45))); sleep(1)
+        let after = box.frame
+        print("NOTE box \(before.origin) -> \(after.origin)")
+        shot("n-2-dragged")
+        XCTAssertTrue(after.minX > before.minX + 100, "the box did not move right")
+    }
 }

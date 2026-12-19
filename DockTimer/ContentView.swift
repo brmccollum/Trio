@@ -30,6 +30,10 @@ struct ContentView: View {
     @AppStorage("finishLine") private var finishLine = FinishLine()
     @StateObject private var link = StartLink()
     @StateObject private var listener = GoListener()
+    /// Where the sideways notes box was dragged to, from its place at the left under the bar.
+    @AppStorage("notesBoxX") private var notesBoxX = 0.0
+    @AppStorage("notesBoxY") private var notesBoxY = 0.0
+    @GestureState private var notesDrag: CGSize = .zero
     @ObservedObject private var sessionRecorder = SessionRecorder.shared
     @AppStorage("labsSession") private var sessionSound = false
     @StateObject private var location = LocationTracker()
@@ -97,7 +101,7 @@ struct ContentView: View {
                     .ignoresSafeArea()
                     VStack(spacing: 0) {
                         if wide {
-                            landscapeBar
+                            landscapeBar(geo.size)
                         } else {
                             header
                                 .liquidBackground(tint: .black, cornerRadius: 24)
@@ -252,8 +256,13 @@ struct ContentView: View {
     private static let barHeight: CGFloat = 58
 
     /// Video mode on its side: everything in one thin bar across the top, so the picture keeps the screen.
-    private var landscapeBar: some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func landscapeBar(_ size: CGSize) -> some View {
+        // How far the notes box may be dragged: across to the right edge, and down to just above the pad.
+        let farRight = max(0, Double(size.width) - 350 - 16)
+        let farDown = max(0, Double(size.height) * 0.7 - Double(Self.barHeight) - 34 - 110)
+        let x = min(max(0, notesBoxX + Double(notesDrag.width)), farRight)
+        let y = min(max(0, notesBoxY + Double(notesDrag.height)), farDown)
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 modeRow.frame(width: 240)
                 clockText(size: 30).frame(width: 130)
@@ -263,18 +272,34 @@ struct ContentView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .liquidBackground(tint: .black, cornerRadius: 20)
-            // Notes about this race sit under the bar, on the left, clear of the finish line.
-            VStack(alignment: .leading, spacing: 4) {
-                linkLines
-                raceLines
+            // Notes about this race sit under the bar. They start on the left; drag the box to wherever
+            // it is clear of the boats (it stays where it is put).
+            HStack(alignment: .center, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
+                    linkLines
+                    raceLines
+                }
+                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.white.opacity(0.6))
             }
             .frame(maxWidth: 330, alignment: .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .liquidBackground(tint: .black, cornerRadius: 12)
             .opacity(showsRaceLines ? 1 : 0)
+            .accessibilityIdentifier("notesBox")
             // Below the camera's "REC 240 fps" badge, which sits right under the bar.
             .padding(.top, 34)
+            .offset(x: x, y: y)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .updating($notesDrag) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        notesBoxX = min(max(0, notesBoxX + Double(value.translation.width)), farRight)
+                        notesBoxY = min(max(0, notesBoxY + Double(value.translation.height)), farDown)
+                    }
+            )
         }
     }
 
