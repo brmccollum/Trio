@@ -699,7 +699,7 @@ struct SessionReview: View {
     }
 
     private var marks: [Mark] {
-        let races = (timer.current.map { [$0] } ?? []) + timer.history
+        let races = timer.everyRace
         return races.compactMap { race in
             player.timeline.position(of: race.startedAt).map { Mark(id: race.id, label: race.label, at: $0) }
         }

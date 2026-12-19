@@ -300,18 +300,42 @@ final class RaceTimer: ObservableObject {
         current?.tappedSplits = current?.splits
         // Names said during the race go onto the finishes, in the order they were said.
         if let names = current?.ledgerNames, names.contains(where: { !$0.isEmpty }) { current?.names = names }
+        // STOP is when the race goes into History. It stays on screen as well (`current`), and every
+        // change made to it from here on is made to the filed race too (`update`, `mirror`).
+        if let race = current {
+            history.removeAll { $0.id == race.id }
+            history.insert(race, at: 0)
+        }
         save()
     }
 
-    /// Files the current race into history (if it has any splits) and gets ready for the next start.
+    /// Clears the stopped race off the screen, ready for the next start. It was filed in History at STOP;
+    /// only an accidental START-then-STOP (nothing worth keeping) is taken back out.
     /// `keepEmpty` keeps a race with no finishes yet, because its video is still being saved.
     func reset(keepEmpty: Bool = false) {
-        if let race = current, keeps(race) || keepEmpty {
-            history.insert(race, at: 0)
+        if let race = current {
+            let keep = keeps(race) || keepEmpty
+            if let index = history.firstIndex(where: { $0.id == race.id }) {
+                if keep { history[index] = race } else { history.remove(at: index) }
+            } else if keep {
+                history.insert(race, at: 0)
+            }
         }
         current = nil
         phase = .idle
         save()
+    }
+
+    /// Every race there is, newest first: the one on screen and the filed ones, each once.
+    var everyRace: [Race] {
+        guard let race = current, !history.contains(where: { $0.id == race.id }) else { return history }
+        return [race] + history
+    }
+
+    /// Copies the race on screen over its filed copy, after a change made straight to `current`.
+    private func mirror() {
+        guard let race = current, let index = history.firstIndex(where: { $0.id == race.id }) else { return }
+        history[index] = race
     }
 
     func elapsed() -> Double {
@@ -329,6 +353,7 @@ final class RaceTimer: ObservableObject {
             if let names = race.names, names.indices.contains(i) { race.names?.remove(at: i) }
         }
         current = race
+        mirror()
         save()
     }
 
@@ -340,6 +365,11 @@ final class RaceTimer: ObservableObject {
 
     func deleteRaces(ids: [UUID]) {
         // Several races can share one video (multi-race filming); keep it while any still uses it.
+        // The stopped race on screen is in History too; deleting it there clears the screen.
+        if let race = current, ids.contains(race.id), phase == .stopped {
+            current = nil
+            phase = .idle
+        }
         let remaining = history.filter { !ids.contains($0.id) } + (current.map { [$0] } ?? [])
         for race in history where ids.contains(race.id) {
             if let video = race.video, !remaining.contains(where: { $0.video == video }) { Store.deleteVideo(video) }
@@ -372,11 +402,14 @@ final class RaceTimer: ObservableObject {
     /// Applies a change to the race with this id, whether it is the current race or in history.
     @discardableResult
     private func update(_ id: UUID, _ change: (inout Race) -> Void) -> Bool {
+        // A stopped race is both on screen and filed: change it once and keep the two the same.
+        let filed = history.firstIndex { $0.id == id }
         if var race = current, race.id == id {
             change(&race)
             current = race
-        } else if let i = history.firstIndex(where: { $0.id == id }) {
-            change(&history[i])
+            if let filed { history[filed] = race }
+        } else if let filed {
+            change(&history[filed])
         } else {
             return false
         }
@@ -543,8 +576,14 @@ final class RaceTimer: ObservableObject {
     /// Saved after every split, so a crash or a dead battery mid-race loses nothing.
     private func save() {
         var all = history
-        if let race = current, keeps(race) {
-            all.insert(race, at: 0)
+        if let race = current {
+            let filed = all.firstIndex { $0.id == race.id }
+            if keeps(race) {
+                if filed == nil { all.insert(race, at: 0) }
+            } else if let filed, phase == .stopped {
+                // An accidental START-then-STOP still on screen: not worth writing down.
+                all.remove(at: filed)
+            }
         }
         Store.save(all)
         if phase == .running, let race = current,

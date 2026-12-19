@@ -169,6 +169,17 @@ the stretches, and each race start as seconds into the sound plus the race's fil
 change. The join decodes and re-encodes (`TapeJoin.encode`, 64 kbit/s): a passthrough export added about 0.05 s
 at every join, which would drift race marks by many seconds over an hour. Checked simulator-to-Mac.
 
+Build 51: a race is filed in History at STOP. Before, a stopped race stayed only in `RaceTimer.current` (written to
+`races.json`, but not in `history`) until Reset or the next START, so the last race of a day was missing from the
+History list until the app was reopened; Bryan took that for a lost video (2026-12-18). Now `stop()` inserts it into
+`history` and it stays on screen as `current` too: `update` changes both, `mirror()` after a direct change to
+`current`, `reset()` only takes an accidental START-then-STOP back out, `deleteRaces` clears the screen if the
+stopped race is deleted. Use `timer.everyRace` (each race once), never `current + history`. Checked in the
+simulator (`uitests` `SaveT`). Also: the timer's own video review has a green "START next" pad beside Done
+(`VideoReviewView.onStartNext`, a `TapPad`, so the touch's own timestamp starts the clock; `ContentView` closes the
+review and calls `handleTap`; filming starts when the camera is back via `filmIfRacing`). Untested: the simulator has
+no camera, so that review never opens there.
+
 Next (approved as a Labs experiment): propose finish times from the video after STOP (Photo finish already finds
 boats on the line). Waiting on real race videos arriving in `~/DockTimerVideos` to tune it.
 

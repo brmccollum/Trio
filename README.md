@@ -7,7 +7,7 @@ An iPhone stopwatch for timing sprint finishes. It is a standalone Xcode project
 1. Hit the big green **START** pad on "go".
 2. Tap the pad once per boat as it crosses the line. Every finger that lands is a split, so two fingers at once give two splits.
 3. Tap **STOP** when the race is over.
-4. The pad turns back into **START (next race)** a moment later: one touch saves the stopped race to **History** and starts the next one. **Reset** saves it without starting another.
+4. **STOP** saves the race to **History** straight away. The pad turns back into **START (next race)** a moment later: one touch starts the next one. **Reset** clears the screen without starting another. In Video mode the review page that opens after STOP also has a green **START next** button beside Done, to start the next race from there.
 
 **If the app closes mid-race** (a crash, a swipe away, even the phone restarting), open it again: the race picks up where it left off, with the clock running from the real start and every finish so far still there. The multi-race board does the same. A video being filmed at that moment is lost; filming starts again when the app reopens in Video mode. A race left more than 6 hours is not picked up.
 

@@ -190,7 +190,7 @@ struct UploadPackageList: View {
     @State private var sharing: [URL]?
 
     var body: some View {
-        let races = ((timer.current.map { [$0] } ?? []) + timer.history).filter { !$0.splits.isEmpty || $0.video != nil }
+        let races = timer.everyRace.filter { !$0.splits.isEmpty || $0.video != nil }
         List(races) { race in
             Button {
                 var items: [URL] = []

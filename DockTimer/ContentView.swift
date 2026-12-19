@@ -143,7 +143,14 @@ struct ContentView: View {
                 .environment(\.courseVideoRecorder, mode == .video ? camera : nil)
         }
         .fullScreenCover(item: $review) { target in
-            VideoReviewView(timer: timer, raceID: target.id)
+            VideoReviewView(timer: timer, raceID: target.id, onStartNext: multiRace ? nil : { timestamp in
+                // The race under review was filed at STOP; close the page and start the next one from
+                // the instant of this touch. Filming begins as soon as the camera is back.
+                guard timer.phase != .running else { return }
+                padLocked = false
+                review = nil
+                handleTap(timestamp)
+            })
         }
         .sheet(isPresented: $showLink) {
             LinkSheet(link: link)

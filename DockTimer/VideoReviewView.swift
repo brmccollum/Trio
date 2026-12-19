@@ -192,6 +192,8 @@ final class FrameScrubber: ObservableObject {
 struct VideoReviewView: View {
     @ObservedObject var timer: RaceTimer
     let raceID: UUID
+    /// From the timer's own review only: starts the next race from this page (given the touch's timestamp).
+    var onStartNext: ((TimeInterval) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @StateObject private var scrubber = FrameScrubber()
     @AppStorage("finishLine") private var defaultLine = FinishLine()
@@ -457,6 +459,24 @@ struct VideoReviewView: View {
                 .padding(.horizontal, 24)
                 .frame(height: 50)
                 .liquidBackground(tint: .black, cornerRadius: 25)
+            if let onStartNext {
+                // Fires on finger-down with the touch's own timestamp, like the big pad on the timer.
+                TapPad(color: .systemGreen, acceptsKeyboard: false) { timestamp in
+                    onStartNext(timestamp)
+                }
+                .overlay(
+                    Text("START next")
+                        .font(.headline.weight(.black))
+                        .foregroundColor(.black.opacity(0.75))
+                        .allowsHitTesting(false)
+                )
+                .frame(width: 128, height: 50)
+                .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                .accessibilityElement()
+                .accessibilityLabel("START next race")
+                .accessibilityIdentifier("startNext")
+                .accessibilityAddTraits(.isButton)
+            }
             Spacer()
             Button {
                 adjustingStart = true
@@ -731,7 +751,7 @@ struct VideoReviewView: View {
 
     /// Your average tap miss over every finish you have moved (at least 5), late is positive.
     private var usualTapOffset: (mean: Double, count: Int)? {
-        let moves = StatsView.finishMoves(timer.history + (timer.current.map { [$0] } ?? []))
+        let moves = StatsView.finishMoves(timer.everyRace)
         guard moves.count >= 5 else { return nil }
         return (moves.reduce(0, +) / Double(moves.count), moves.count)
     }

@@ -116,7 +116,7 @@ struct LabsView: View {
 }
 
 private var allRaces: (RaceTimer) -> [Race] = { timer in
-    (timer.current.map { [$0] } ?? []) + timer.history
+    timer.everyRace
 }
 
 private func raceTitle(_ race: Race) -> String {
