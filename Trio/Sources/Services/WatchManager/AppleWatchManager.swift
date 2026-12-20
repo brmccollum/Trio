@@ -751,7 +751,10 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         // application context alone does not wake it, so the newest reading also goes out as a small
         // complication transfer. Once per NEW reading; an undelivered older one is cancelled first, so at most
         // one is ever queued. Handed over on the same utility queue, after the context.
-        let complicationData = session.isReachable ? nil : nextComplicationTransfer(for: state)
+        // Dec 19 2026 (build 30): only when a Trio complication is on the active watch face. Without one the
+        // transfer still ran every 5 minutes and stalled 2-68 s each time (launch report, Dec 19), for nothing.
+        let complicationData = (session.isReachable || !session.isComplicationEnabled) ? nil :
+            nextComplicationTransfer(for: state)
         Self.applicationContextQueue.async {
             BaysylLaunchGuard.shared.track("watch context update") {
                 do {

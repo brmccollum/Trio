@@ -43,7 +43,14 @@ final class BaysylBriefStore {
 
     /// The last brief that decoded cleanly, whatever the switch says.
     var lastGood: BaysylBrief? {
-        lock.lock()
+        // Dec 19 2026 (build 30): a watchdog kill (0x8BADF00D, 4:06 pm, build 29) had the main thread waiting on
+        // this lock while Settings built "Baysyl recommends". The main thread never waits here now: if the lock is
+        // busy it shows the copy already in memory (nil before the first load), and the next render tries again.
+        if Thread.isMainThread {
+            guard lock.try() else { return cached }
+        } else {
+            lock.lock()
+        }
         defer { lock.unlock() }
         if !cacheLoaded {
             cacheLoaded = true
