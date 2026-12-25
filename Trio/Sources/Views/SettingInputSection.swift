@@ -79,6 +79,9 @@ struct SettingInputSection<VerboseHint: View>: View {
                         verboseHint: verboseHint,
                         miniHintColor: miniHintColor
                     )
+
+                    // Bryan's build (build 31): Baysyl's take on this setting, text only. See BaysylSettingTakes.swift.
+                    BaysylSettingTakeRow(label: label)
                 }
             },
             header: { headerText.map(Text.init) },

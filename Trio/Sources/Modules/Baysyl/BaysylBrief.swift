@@ -54,6 +54,9 @@ struct BaysylBrief: Codable, Equatable {
     /// Display until the user reviews one and loads it into an editor; the editor's own Save stores it. Every
     /// rule is checked on the phone (`BaysylSettingsSuggestionCheck`), never trusted from the file.
     var suggestions: [BaysylSettingsSuggestion]? = nil
+    /// Baysyl's take on single settings, shown under each setting on its own page (JSON key "takes"; build 31).
+    /// Text only: nothing here is ever loaded into a setting. nil when absent.
+    var takes: [BaysylSettingTake]? = nil
 
     /// The Mac's last sign of life in this brief: `alive` when the file has one, otherwise `updated`.
     var checkIn: Date? { alive ?? updated }
@@ -140,7 +143,8 @@ enum BaysylBriefDecoder {
                 watch: watch(root["watch"]),
                 jobs: jobs(root["jobs"]),
                 alive: (root["alive"] as? String).flatMap(date(fromISO:)),
-                suggestions: BaysylSettingsSuggestionDecoder.decode(root["suggestions"])
+                suggestions: BaysylSettingsSuggestionDecoder.decode(root["suggestions"]),
+                takes: BaysylSettingTakes.decode(root["takes"])
             )
         )
     }

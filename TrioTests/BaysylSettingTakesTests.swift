@@ -1,0 +1,58 @@
+import Foundation
+import Testing
+
+@testable import Trio
+
+@Suite("Baysyl setting takes") struct BaysylSettingTakesTests {
+    @Test("Decodes good rows, skips bad ones") func decode() {
+        let raw: [Any] = [
+            ["label": "Fat and Protein Percentage", "verdict": "test", "to": "50 %", "percent": 60, "why": "Fewer late lows."],
+            ["label": "Autosens Max", "verdict": "keep", "to": "1.2", "percent": 70, "why": "Set on purpose."],
+            ["label": "No verdict", "why": "x"],
+            ["label": "Bad verdict", "verdict": "apply", "why": "x"],
+            ["verdict": "keep", "why": "no label"],
+            "junk"
+        ]
+        let takes = BaysylSettingTakes.decode(raw)
+        #expect(takes?.count == 2)
+        #expect(takes?[0].to == "50 %")
+        #expect(takes?[0].percent == 60)
+        #expect(takes?[1].to == nil) // a suggested value is kept only for a test verdict
+    }
+
+    @Test("Nothing usable is nil") func empty() {
+        #expect(BaysylSettingTakes.decode(nil) == nil)
+        #expect(BaysylSettingTakes.decode("text") == nil)
+        #expect(BaysylSettingTakes.decode([["label": "x"]]) == nil)
+    }
+
+    @Test("Lookup ignores case and outer spaces") func lookup() {
+        let takes = [BaysylSettingTake(label: "SMB Delivery Ratio", verdict: .study, to: nil, percent: nil, why: "Replay first.")]
+        #expect(BaysylSettingTakes.take(for: " smb delivery ratio ", in: takes) != nil)
+        #expect(BaysylSettingTakes.take(for: "SMB Interval", in: takes) == nil)
+        #expect(BaysylSettingTakes.take(for: "SMB Delivery Ratio", in: nil) == nil)
+    }
+
+    @Test("Headline text") func headline() {
+        #expect(
+            BaysylSettingTakes
+                .headline(.init(label: "a", verdict: .test, to: "50 %", percent: 60, why: "w")) == "Baysyl: try 50 % · 60% sure"
+        )
+        #expect(
+            BaysylSettingTakes
+                .headline(.init(label: "a", verdict: .keep, to: nil, percent: nil, why: "w")) == "Baysyl: keep as it is"
+        )
+        #expect(
+            BaysylSettingTakes
+                .headline(.init(label: "a", verdict: .study, to: nil, percent: nil, why: "w")) == "Baysyl: studying this one"
+        )
+    }
+
+    @Test("A brief carries takes through the decoder") func inBrief() throws {
+        let json = #"{"v":1,"headline":"h","takes":[{"label":"Maximum Bolus","verdict":"keep","why":"Fine."}]}"#
+        let brief = try BaysylBriefDecoder.decode(Data(json.utf8)).get()
+        #expect(brief.takes?.first?.label == "Maximum Bolus")
+        let old = try BaysylBriefDecoder.decode(Data(#"{"v":1,"headline":"h"}"#.utf8)).get()
+        #expect(old.takes == nil)
+    }
+}
