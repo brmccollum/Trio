@@ -38,6 +38,8 @@ struct BaysylScheduleTools: View {
     @State private var didAutoOpen = false
     @State private var opened = false
     @State private var refreshRound = 0
+    /// Baysyl's text takes for this schedule's blocks (build 32). Display only.
+    @State private var blockTakes: [BaysylSettingTake] = []
 
     struct Presented: Identifiable {
         enum Content {
@@ -138,6 +140,9 @@ struct BaysylScheduleTools: View {
                 Text(verbatim: loadedLine)
                     .font(.footnote)
                     .foregroundStyle(Color.orange)
+            }
+            if !blockTakes.isEmpty {
+                BaysylScheduleTakesList(takes: blockTakes)
             }
         }
         .padding(.horizontal)
@@ -310,6 +315,12 @@ struct BaysylScheduleTools: View {
         #endif
         enabled = read.enabled
         inbox = read
+        let wanted: TherapyKind = kind
+        blockTakes = read.enabled
+            ? await Task.detached(priority: .utility) {
+                BaysylSettingTakes.blocks(for: wanted.rawValue, in: BaysylBriefStore.shared.displayBrief?.takes)
+            }.value
+            : []
         updateRejected()
         #if DEBUG && targetEnvironment(simulator)
             if enabled, !didAutoOpen, let open = BaysylDebug.settingsOpen {

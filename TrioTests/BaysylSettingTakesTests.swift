@@ -55,4 +55,21 @@ import Testing
         let old = try BaysylBriefDecoder.decode(Data(#"{"v":1,"headline":"h"}"#.utf8)).get()
         #expect(old.takes == nil)
     }
+
+    @Test("Schedule blocks: picked by kind, in order, with a clean headline") func blocks() {
+        let takes = [
+            BaysylSettingTake(label: "basal@00:00", verdict: .keep, to: nil, percent: 60, why: "a"),
+            BaysylSettingTake(label: "Autosens Max", verdict: .keep, to: nil, percent: nil, why: "b"),
+            BaysylSettingTake(label: "isf@21:00", verdict: .test, to: "60", percent: 55, why: "c"),
+            BaysylSettingTake(label: "basal@10:00", verdict: .test, to: "0.90", percent: 65, why: "d")
+        ]
+        let basal = BaysylSettingTakes.blocks(for: "basal", in: takes)
+        #expect(basal.map(\.label) == ["basal@00:00", "basal@10:00"])
+        #expect(BaysylSettingTakes.blocks(for: "cr", in: takes).isEmpty)
+        #expect(BaysylSettingTakes.blocks(for: "basal", in: nil).isEmpty)
+        #expect(BaysylSettingTakes.blockHeadline(basal[1]) == "10:00  try 0.90 · 65% sure")
+        #expect(BaysylSettingTakes.blockHeadline(basal[0]) == "00:00  keep · 60% sure")
+        // A schedule row never shows up under a plain setting.
+        #expect(BaysylSettingTakes.take(for: "basal", in: takes) == nil)
+    }
 }
