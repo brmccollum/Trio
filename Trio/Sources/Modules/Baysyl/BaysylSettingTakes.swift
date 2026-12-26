@@ -67,6 +67,35 @@ enum BaysylSettingTakes {
         return (takes ?? []).filter { key($0.label).hasPrefix(prefix) }
     }
 
+    /// A block Baysyl wanted changed stops being a suggestion the moment the saved schedule holds that value
+    /// (Bryan, Dec 25 2026: "once I accept the suggestion, it doesn't go away"). `saved` is the editor's stored
+    /// schedule as (minutes, value). A `to` that is not a plain number is left alone.
+    static func settled(_ takes: [BaysylSettingTake], saved: [(minutes: Int, value: Decimal)]) -> [BaysylSettingTake] {
+        takes.map { take in
+            guard take.verdict == .test, let to = take.to,
+                  let wanted = Decimal(
+                      string: to.trimmingCharacters(in: .whitespaces),
+                      locale: Locale(identifier: "en_US_POSIX")
+                  ),
+                  let minute = minutes(blockStart(take)),
+                  let now = saved.last(where: { $0.minutes <= minute })?.value, now == wanted
+            else { return take }
+            var done = take
+            done.verdict = .keep
+            done.to = nil
+            done.why = "Saved. Baysyl is reading it for a few days before the next step."
+            return done
+        }
+    }
+
+    /// "10:00" -> 600. nil for anything else.
+    static func minutes(_ clock: String) -> Int? {
+        let parts = clock.split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]), (0 ..< 24).contains(h), (0 ..< 60).contains(m)
+        else { return nil }
+        return h * 60 + m
+    }
+
     /// "basal@10:00" -> "10:00". Empty when the label has no "@".
     static func blockStart(_ take: BaysylSettingTake) -> String {
         guard let at = take.label.firstIndex(of: "@") else { return "" }
@@ -113,9 +142,13 @@ struct BaysylSettingTakeRow: View {
     var body: some View {
         if let take {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: BaysylSettingTakes.headline(take))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(take.verdict == .test ? .orange : .secondary)
+                Label {
+                    Text(verbatim: BaysylSettingTakes.headline(take))
+                } icon: {
+                    Image(systemName: "lightbulb")
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundColor(take.verdict == .test ? .orange : .accentColor)
                 Text(verbatim: take.why)
                     .font(.footnote)
                     .foregroundColor(.secondary)
@@ -128,62 +161,49 @@ struct BaysylSettingTakeRow: View {
     }
 }
 
-/// "Baysyl recommends" on a schedule editor (Basal Rates, ISF, Carb Ratio): one line per block, text only.
-/// Bryan, Dec 25 2026, of the Basal Rates page: "This is the page I would expect my recs to go."
-/// The editor's bar does not scroll, so only the blocks Baysyl would change show at first; "Show every block"
-/// opens the rest in a list of limited height.
+/// "Baysyl recommends" for a schedule editor (Basal Rates, ISF, Carb Ratio): one line per block, text only,
+/// shown in a sheet so the editor underneath keeps its whole height and scrolls as it always did (Bryan, Dec 25
+/// 2026: with the list on top "I can't actually scroll and see the settings").
 struct BaysylScheduleTakesList: View {
     let takes: [BaysylSettingTake]
-    @State private var showAll = false
+    @Environment(\.dismiss) private var dismiss
 
     static let title = "Baysyl recommends"
     static let noChange = "No change to this schedule right now."
+    static let footer = "Text only. Change a value in the editor and press Save there."
 
-    private var changes: [BaysylSettingTake] { takes.filter { $0.verdict == .test } }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(verbatim: Self.title)
-                    .font(.subheadline.weight(.semibold))
-                Spacer(minLength: 8)
-                Button {
-                    showAll.toggle()
-                } label: {
-                    Text(verbatim: showAll ? "Show changes only" : "Show every block (\(takes.count))")
-                        .font(.footnote)
-                }
-            }
-            if showAll {
-                ScrollView {
-                    rows(takes)
-                }
-                .frame(maxHeight: 220)
-            } else if changes.isEmpty {
-                Text(verbatim: Self.noChange)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-            } else {
-                rows(changes)
-            }
-        }
-        .padding(.top, 8)
+    /// The button's label: "Baysyl recommends (2)" when two blocks are waiting, plain otherwise.
+    static func buttonTitle(_ takes: [BaysylSettingTake]) -> String {
+        let waiting = takes.filter { $0.verdict == .test }.count
+        return waiting > 0 ? "\(title) (\(waiting))" : title
     }
 
-    private func rows(_ list: [BaysylSettingTake]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(list.enumerated()), id: \.offset) { _, take in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: BaysylSettingTakes.blockHeadline(take))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(take.verdict == .test ? .orange : .primary)
-                    Text(verbatim: take.why)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+    var body: some View {
+        List {
+            if !takes.contains(where: { $0.verdict == .test }) {
+                Text(verbatim: Self.noChange).foregroundColor(.secondary)
+            }
+            Section {
+                ForEach(Array(takes.enumerated()), id: \.offset) { _, take in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: BaysylSettingTakes.blockHeadline(take))
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(take.verdict == .test ? .orange : .primary)
+                        Text(verbatim: take.why)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
+            } footer: {
+                Text(verbatim: Self.footer)
+            }
+        }
+        .navigationTitle(Text(verbatim: Self.title))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
             }
         }
     }

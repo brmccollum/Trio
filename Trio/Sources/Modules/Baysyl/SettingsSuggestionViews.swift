@@ -45,6 +45,7 @@ struct BaysylScheduleTools: View {
         enum Content {
             case suggestion(BaysylSettingsSuggestion, Result<TherapyReview, TherapyCheckFailure>)
             case history
+            case takes
         }
 
         let id = UUID()
@@ -101,6 +102,11 @@ struct BaysylScheduleTools: View {
         }
     }
 
+    /// The takes for this schedule, with any block the saved schedule already matches turned into "keep".
+    private var shownTakes: [BaysylSettingTake] {
+        BaysylSettingTakes.settled(blockTakes, saved: saved.map { (minutes: $0.minutes, value: $0.value) })
+    }
+
     private var buttons: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
@@ -130,6 +136,19 @@ struct BaysylScheduleTools: View {
                     .tint(rejected ? Color.gray : Color.accentColor)
                     .disabled(busy)
                 }
+                if !shownTakes.isEmpty {
+                    Button {
+                        presented = Presented(content: .takes)
+                    } label: {
+                        Label {
+                            Text(verbatim: BaysylScheduleTakesList.buttonTitle(shownTakes))
+                        } icon: {
+                            Image(systemName: "lightbulb")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(shownTakes.contains { $0.verdict == .test } ? Color.orange : Color.accentColor)
+                }
                 Spacer(minLength: 0)
             }
             if busy {
@@ -141,9 +160,6 @@ struct BaysylScheduleTools: View {
                     .font(.footnote)
                     .foregroundStyle(Color.orange)
             }
-            if !blockTakes.isEmpty {
-                BaysylScheduleTakesList(takes: blockTakes)
-            }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -151,6 +167,8 @@ struct BaysylScheduleTools: View {
 
     @ViewBuilder private func sheetContent(_ shown: Presented) -> some View {
         switch shown.content {
+        case .takes:
+            BaysylScheduleTakesList(takes: shownTakes)
         case let .suggestion(suggestion, outcome):
             BaysylTherapyReviewScreen(
                 title: Self.suggestionTitle,
@@ -325,7 +343,13 @@ struct BaysylScheduleTools: View {
         #if DEBUG && targetEnvironment(simulator)
             if enabled, !didAutoOpen, let open = BaysylDebug.settingsOpen {
                 didAutoOpen = true
-                if open == "history" { presented = Presented(content: .history) } else { openSuggestion() }
+                if open == "history" {
+                    presented = Presented(content: .history)
+                } else if open == "takes" {
+                    presented = Presented(content: .takes)
+                } else {
+                    openSuggestion()
+                }
             }
         #endif
     }

@@ -72,4 +72,20 @@ import Testing
         // A schedule row never shows up under a plain setting.
         #expect(BaysylSettingTakes.take(for: "basal", in: takes) == nil)
     }
+
+    @Test("A saved value settles its suggestion") func settled() {
+        let takes = [
+            BaysylSettingTake(label: "basal@10:00", verdict: .test, to: "0.90", percent: 65, why: "d"),
+            BaysylSettingTake(label: "basal@02:00", verdict: .test, to: "0.60", percent: 60, why: "e"),
+            BaysylSettingTake(label: "isf@21:00", verdict: .test, to: "60, later", percent: 55, why: "f")
+        ]
+        let saved: [(minutes: Int, value: Decimal)] = [(0, 0.5), (120, 0.55), (600, 0.9), (840, 0.7)]
+        let out = BaysylSettingTakes.settled(takes, saved: saved)
+        #expect(out[0].verdict == .keep && out[0].to == nil)
+        #expect(out[1].verdict == .test) // 0.55 saved, 0.60 wanted: still a suggestion
+        #expect(out[2].verdict == .test) // not a plain number: left alone
+        #expect(BaysylScheduleTakesList.buttonTitle(out) == "Baysyl recommends (2)")
+        #expect(BaysylSettingTakes.minutes("10:00") == 600)
+        #expect(BaysylSettingTakes.minutes("24:00") == nil)
+    }
 }

@@ -82,6 +82,38 @@ import WidgetKit
                 .init(tag: "MONITOR", last: "8:40 pm", ok: true),
                 .init(tag: "DEEP", last: "9:49 am", ok: false),
                 .init(tag: "REVIEW", last: "6:20 am", ok: true)
+            ],
+            takes: [
+                .init(
+                    label: "basal@02:00",
+                    verdict: .test,
+                    to: "0.60",
+                    percent: 60,
+                    why: "Sample: made-up reason for a night step."
+                ),
+                .init(
+                    label: "basal@10:00",
+                    verdict: .test,
+                    to: "0.90",
+                    percent: 65,
+                    why: "Sample: made-up reason for a midday step."
+                ),
+                .init(label: "basal@14:00", verdict: .keep, to: nil, percent: 50, why: "Sample: holds for now."),
+                .init(label: "Enable SMB Always", verdict: .keep, to: nil, percent: 70, why: "Sample: on, on purpose."),
+                .init(
+                    label: "Max SMB Basal Minutes",
+                    verdict: .study,
+                    to: nil,
+                    percent: nil,
+                    why: "Sample: needs a replay first."
+                ),
+                .init(
+                    label: "Max UAM Basal Minutes",
+                    verdict: .test,
+                    to: "90 min",
+                    percent: 40,
+                    why: "Sample: made-up suggestion text that wraps onto a second line on a phone."
+                )
             ]
         )
     }
@@ -516,6 +548,10 @@ import WidgetKit
                         case "basal":
                             // The real Basal Rates editor, for the History and Baysyl suggestion buttons.
                             BasalProfileEditor.RootView(resolver: TrioApp.resolver)
+                        case "smb":
+                            // The real SMB settings page, for Baysyl's take under each setting.
+                            SMBSettings.RootView(resolver: TrioApp.resolver)
+                                .environment(SettingsSearchHighlight())
                         case "coffee":
                             // The real Treatments screen, for the Coffee button in the preset row.
                             Treatments.RootView(resolver: TrioApp.resolver)
