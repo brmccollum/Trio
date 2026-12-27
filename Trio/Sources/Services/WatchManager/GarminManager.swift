@@ -583,6 +583,12 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
         // Short form, not the enum raw value: this is the wire format the watchface reads.
         let colorSchemeValue = glucoseColorScheme == .dynamicColor ? "dynamic" : "static"
         let needsHistoricalData = needsHistoricalGlucoseData
+        // Off-world face only: one short Baysyl line (display only). The brief store is not read at all
+        // for the other faces. This async function runs off the main thread, so the store's lock may wait.
+        let selectedWatchface = currentWatchface
+        let baysylNowValue: String? = selectedWatchface == .offworld
+            ? selectedWatchface.baysylNow(from: BaysylBriefStore.shared.displayBrief)
+            : nil
         let shouldDebug = debugWatchState
         let previousHash = lastPreparedDataHash
         let previousWatchState = lastPreparedWatchState
@@ -700,6 +706,7 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
                     watchState.displaySecondaryAttributeChoice = displaySecondaryChoice
                     watchState.glucoseColorScheme = colorSchemeValue
                     watchState.targetGlucose = targetGlucoseValue
+                    watchState.baysylNow = baysylNowValue
                 }
 
                 watchStates.append(watchState)

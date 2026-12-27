@@ -71,6 +71,10 @@ struct GarminWatchState: Hashable, Equatable, Sendable, Encodable {
     /// Scheduled Profile target currently active
     var targetGlucose: Int16?
 
+    /// One short Baysyl brief line (at most 60 characters), display only. Set only when the selected
+    /// watchface is the Off-world face; nil, and so absent from the JSON, for every other face.
+    var baysylNow: String?
+
     static func == (lhs: GarminWatchState, rhs: GarminWatchState) -> Bool {
         lhs.date == rhs.date &&
             lhs.glucoseDate == rhs.glucoseDate &&
@@ -88,7 +92,8 @@ struct GarminWatchState: Hashable, Equatable, Sendable, Encodable {
             lhs.displayPrimaryAttributeChoice == rhs.displayPrimaryAttributeChoice &&
             lhs.displaySecondaryAttributeChoice == rhs.displaySecondaryAttributeChoice &&
             lhs.glucoseColorScheme == rhs.glucoseColorScheme &&
-            lhs.targetGlucose == rhs.targetGlucose
+            lhs.targetGlucose == rhs.targetGlucose &&
+            lhs.baysylNow == rhs.baysylNow
     }
 
     func hash(into hasher: inout Hasher) {
@@ -109,6 +114,7 @@ struct GarminWatchState: Hashable, Equatable, Sendable, Encodable {
         hasher.combine(displaySecondaryAttributeChoice)
         hasher.combine(glucoseColorScheme)
         hasher.combine(targetGlucose)
+        hasher.combine(baysylNow)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -129,6 +135,7 @@ struct GarminWatchState: Hashable, Equatable, Sendable, Encodable {
         case displaySecondaryAttributeChoice
         case glucoseColorScheme
         case targetGlucose
+        case baysylNow
     }
 
     /// Custom encoding that excludes nil values from the JSON output
@@ -153,5 +160,6 @@ struct GarminWatchState: Hashable, Equatable, Sendable, Encodable {
         try container.encodeIfPresent(displaySecondaryAttributeChoice, forKey: .displaySecondaryAttributeChoice)
         try container.encodeIfPresent(glucoseColorScheme, forKey: .glucoseColorScheme)
         try container.encodeIfPresent(targetGlucose, forKey: .targetGlucose)
+        try container.encodeIfPresent(baysylNow, forKey: .baysylNow)
     }
 }

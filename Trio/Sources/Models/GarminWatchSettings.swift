@@ -55,6 +55,10 @@ enum GarminWatchface: String, JSON, CaseIterable, Identifiable, Codable, Hashabl
     /// It takes the watchface slot because someone on complications is by definition
     /// not running one of the Trio watchfaces, which leaves that slot free.
     case complication
+    /// Bryan's own Off-world watch face (side-loaded, source in the diabetic-automation repo under
+    /// garmin/offworld-face). Display only. It reads element 0 of the same payload as the Trio face,
+    /// plus one optional short Baysyl line (`GarminWatchState.baysylNow`) that only this face is sent.
+    case offworld
 
     var displayName: String {
         switch self {
@@ -64,6 +68,8 @@ enum GarminWatchface: String, JSON, CaseIterable, Identifiable, Codable, Hashabl
             return String(localized: "Swissalpine", comment: "")
         case .complication:
             return String(localized: "Complication", comment: "")
+        case .offworld:
+            return String(localized: "Off-world (Baysyl)", comment: "")
         }
     }
 
@@ -80,7 +86,39 @@ enum GarminWatchface: String, JSON, CaseIterable, Identifiable, Codable, Hashabl
         case .complication:
             // return UUID(uuidString: "a897ce34-1135-4632-b855-1c75f1ec27bf") // ConnectIQ beta build
             return UUID(uuidString: "0986fd19-604b-4bcb-a931-6f8621738682") // ConnectIQ live build
+        case .offworld:
+            // Side-loaded only (not in the Connect IQ store). Must equal the application id in
+            // garmin/offworld-face/manifest.xml.
+            return UUID(uuidString: "dbc5456c-07ab-47bc-b01b-67f711978060")
         }
+    }
+}
+
+extension GarminWatchface {
+    /// Longest Baysyl line sent to the Off-world face, in characters.
+    static let baysylNowLimit = 60
+
+    /// The one short Baysyl line for the Off-world face: the brief's watch line, or else its headline,
+    /// on one line, in characters a Garmin system font has, at most `baysylNowLimit` long.
+    /// nil for every other face (their payload stays exactly as it was) and when there is no brief
+    /// (the "Baysyl brief" add-on is off, or nothing has been read yet). Display only.
+    func baysylNow(from brief: BaysylBrief?) -> String? {
+        guard self == .offworld, let brief else { return nil }
+        let replacements: [(String, String)] = [
+            ("\r", " "), ("\n", " "), ("\u{2026}", "..."), ("\u{2192}", "->"), ("\u{00B7}", "-"),
+            ("\u{2013}", "-"), ("\u{2014}", "-"), ("\u{2018}", "'"), ("\u{2019}", "'"),
+            ("\u{201C}", "\""), ("\u{201D}", "\"")
+        ]
+        for candidate in [brief.watch?.now, brief.headline] {
+            guard var text = candidate else { continue }
+            for (from, to) in replacements {
+                text = text.replacingOccurrences(of: from, with: to)
+            }
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            return String(text.prefix(Self.baysylNowLimit)).trimmingCharacters(in: .whitespaces)
+        }
+        return nil
     }
 }
 

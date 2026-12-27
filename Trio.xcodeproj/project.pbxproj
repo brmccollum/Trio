@@ -1059,6 +1059,7 @@
 		B0D1AB7E00000000000000A6 /* BaysylRecsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E00000000000000A5 /* BaysylRecsView.swift */; };
 		B0D1AB7E0000000000000004 /* BaysylRecsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000000003 /* BaysylRecsTests.swift */; };
 		B0D1AB7E0000000000003104 /* BaysylSettingTakesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000003103 /* BaysylSettingTakesTests.swift */; };
+		B0D1AB7E0000000000003202 /* GarminOffworldFaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000003201 /* GarminOffworldFaceTests.swift */; };
 		B0D1AB7E0000000000010021 /* MealPresetQuickAdd.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000000021 /* MealPresetQuickAdd.swift */; };
 		B0D1AB7E0000000000010022 /* MealPresetQuickButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000000022 /* MealPresetQuickButtons.swift */; };
 		B0D1AB7E0000000000000006 /* PresetQuickButtonsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1AB7E0000000000000005 /* PresetQuickButtonsTests.swift */; };
@@ -1896,6 +1897,7 @@
 		B0D1AB7E00000000000000A5 /* BaysylRecsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylRecsView.swift; sourceTree = "<group>"; };
 		B0D1AB7E0000000000000003 /* BaysylRecsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylRecsTests.swift; sourceTree = "<group>"; };
 		B0D1AB7E0000000000003103 /* BaysylSettingTakesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaysylSettingTakesTests.swift; sourceTree = "<group>"; };
+		B0D1AB7E0000000000003201 /* GarminOffworldFaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarminOffworldFaceTests.swift; sourceTree = "<group>"; };
 		B0D1AB7E0000000000000021 /* MealPresetQuickAdd.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPresetQuickAdd.swift; sourceTree = "<group>"; };
 		B0D1AB7E0000000000000022 /* MealPresetQuickButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPresetQuickButtons.swift; sourceTree = "<group>"; };
 		B0D1AB7E0000000000000005 /* PresetQuickButtonsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetQuickButtonsTests.swift; sourceTree = "<group>"; };
@@ -3441,6 +3443,7 @@
 				B0D1AB7E0000000000000001 /* ReadOnlyPatchPayloadTests.swift */,
 				B0D1AB7E0000000000000003 /* BaysylRecsTests.swift */,
 				B0D1AB7E0000000000003103 /* BaysylSettingTakesTests.swift */,
+				B0D1AB7E0000000000003201 /* GarminOffworldFaceTests.swift */,
 				B0D1AB7E00000000000000B7 /* HealthShareTests.swift */,
 				B0D1AB7E00000000000000D9 /* BaysylLaunchGuardTests.swift */,
 				B0D1AB7E00000000000013F2 /* BaysylAddOnStateTests.swift */,
@@ -6282,6 +6285,7 @@
 				B0D1AB7E0000000000000002 /* ReadOnlyPatchPayloadTests.swift in Sources */,
 				B0D1AB7E0000000000000004 /* BaysylRecsTests.swift in Sources */,
 				B0D1AB7E0000000000003104 /* BaysylSettingTakesTests.swift in Sources */,
+				B0D1AB7E0000000000003202 /* GarminOffworldFaceTests.swift in Sources */,
 				B0D1AB7E00000000000000B8 /* HealthShareTests.swift in Sources */,
 				B0D1AB7E00000000000000DA /* BaysylLaunchGuardTests.swift in Sources */,
 				B0D1AB7E00000000000013F3 /* BaysylAddOnStateTests.swift in Sources */,
