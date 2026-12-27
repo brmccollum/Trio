@@ -3,6 +3,7 @@ import SwiftUI
 /// Switches for the private-build add-ons, and the safe-mode line when the launch guard has turned them off.
 ///
 /// Appearance and reporting only: none of these switches changes a therapy setting or anything the loop reads.
+/// The one exception is the last section, `GarminDoseSettingsSection` (Garmin test bolus, off by default).
 struct BaysylAddOnsSettingsSection: View {
     @AppStorage(BaysylAddOns.widgetFeedKey) private var widgetFeed = true
     @AppStorage(BaysylAddOns.watchExtrasKey) private var watchExtras = true
@@ -108,6 +109,8 @@ struct BaysylAddOnsSettingsSection: View {
                     BaysylQuietService.shared.startIfNeeded()
                     BaysylOutboxPump.shared.startIfNeeded()
                     WorkoutMarkerService.poke(force: true)
+                    // Garmin test bolus: registers the watch app again only if its switch is on.
+                    Foundation.NotificationCenter.default.post(name: GarminDose.switchChanged, object: nil)
                 } label: {
                     Text(verbatim: Self.clearTitle)
                 }
@@ -244,6 +247,9 @@ struct BaysylAddOnsSettingsSection: View {
         } footer: {
             Text(verbatim: Self.respectSilentFootnote)
         }
+
+        // Garmin test bolus (0.1 U proof of concept): its own section, last, off by default.
+        GarminDoseSettingsSection(safeMode: safeMode)
     }
 
     private func refresh() {

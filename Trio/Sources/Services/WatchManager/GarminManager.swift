@@ -72,6 +72,11 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
     /// Keeps references to watch apps (both watchface & data field) for each registered device.
     private var watchApps: [IQApp] = []
 
+    /// The "Baysyl dose" watch app on each registered device (Garmin test bolus, 0.1 U proof of concept).
+    /// Empty unless the switch is on. Kept apart from `watchApps` on purpose: this app is never sent
+    /// watch-state data, only answers to its own hello and dose01 messages.
+    private var doseApps: [IQApp] = []
+
     /// A set of Combine cancellables for managing the lifecycle of various subscriptions.
     private var cancellables = Set<AnyCancellable>()
 
@@ -195,6 +200,7 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
 
         subscribeToOpenFromGarminConnect()
         subscribeToWatchState()
+        subscribeToDoseSwitch()
 
         units = settingsManager.settings.units
         glucoseColorScheme = settingsManager.settings.glucoseColorScheme
@@ -267,6 +273,8 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
             return "watchface:\(currentWatchface.displayName)"
         } else if uuid == currentDatafield.datafieldUUID {
             return "datafield:\(currentDatafield.displayName)"
+        } else if uuid == GarminDose.appUUID {
+            return GarminDose.appName
         } else {
             return "unknown app"
         }
@@ -795,6 +803,9 @@ final class BaseGarminManager: NSObject, GarminManager, Injectable {
                 connectIQ?.register(forAppMessages: datafieldApp, delegate: self)
             }
         }
+
+        // Garmin test bolus: does nothing unless its switch is on (see registerDoseApps).
+        registerDoseApps()
     }
 
     /// Restores previously persisted devices from local storage into `devices`.
@@ -1082,6 +1093,13 @@ extension BaseGarminManager: IQUIOverrideDelegate, IQDeviceEventDelegate, IQAppM
             debug(.watchManager, "Garmin: Received message from app with undefined UUID - ignoring")
             return
         }
+        // Garmin test bolus: messages from the "Baysyl dose" app take their own path and are NOT logged whole
+        // (a dose01 message carries the proof of the code). Nothing below this line sees them.
+        if let doseUUID = GarminDose.appUUID, appUUID == doseUUID {
+            handleDoseMessage(message, from: app, appUUID: appUUID)
+            return
+        }
+
         let appName = appDisplayName(for: appUUID)
         debugGarmin("Garmin: Received message '\(message)' from \(appName)")
 
@@ -1093,6 +1111,282 @@ extension BaseGarminManager: IQUIOverrideDelegate, IQDeviceEventDelegate, IQAppM
         // Use triggerWatchStateUpdate for consistent deduplication and debouncing
         // This prevents double sends when watchface request coincides with determination
         triggerWatchStateUpdate(triggeredBy: "WatchRequest")
+    }
+}
+
+// MARK: - Garmin test bolus (0.1 U proof of concept)
+
+/// The thin, impure side of the Garmin test bolus. Every rule lives in `GarminDoseRules` (pure, unit-tested)
+/// and `GarminDoseGate` (nonce and ledger); this extension only reads the app's state into a
+/// `GarminDoseFacts`, asks for the decision, and acts on it.
+///
+/// On accept it calls `APSManager.enactBolus(amount:isSMB:callback:)`: the same call the Apple Watch bolus
+/// request ends in (`BaseWatchManager.handleBolusRequest`), with the constant `GarminDose.amount`.
+///
+/// With the switch off or in safe mode nothing here reads anything: the dose app is not registered with
+/// Connect IQ, and a message that arrives anyway is answered with the refusal before any fact is gathered.
+extension BaseGarminManager {
+    /// Re-registers the dose app when the switch is turned on or off.
+    private func subscribeToDoseSwitch() {
+        Foundation.NotificationCenter.default
+            .publisher(for: GarminDose.switchChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.registerDoseApps()
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Listens to the "Baysyl dose" watch app on every registered device while the switch is on (and not in
+    /// safe mode); stops listening otherwise. With the switch off and nothing registered before, this makes
+    /// no Connect IQ call at all. Listening accepts nothing by itself: every message goes through
+    /// `GarminDoseRules`.
+    private func registerDoseApps() {
+        for app in doseApps {
+            connectIQ?.unregister(forAppMessages: app, delegate: self)
+        }
+        doseApps.removeAll()
+
+        // The stored switch first (off unless the user turned it on), then safe mode.
+        let switchOn = (UserDefaults.standard.object(forKey: BaysylAddOns.garminTestBolusKey) as? Bool) ?? false
+        guard switchOn, !BaysylLaunchGuard.shared.isSafeMode, let doseUUID = GarminDose.appUUID else { return }
+        for device in devices {
+            if let doseApp = IQApp(uuid: doseUUID, store: UUID(), device: device) {
+                doseApps.append(doseApp)
+                connectIQ?.register(forAppMessages: doseApp, delegate: self)
+            }
+        }
+        debug(.watchManager, "Garmin dose: listening on \(doseApps.count) device(s)")
+    }
+
+    /// Routes one message from the "Baysyl dose" watch app. Called on the thread Connect IQ delivers on.
+    private func handleDoseMessage(_ message: Any, from app: IQApp, appUUID: UUID) {
+        // Pure: looks only at the message.
+        let parsed = GarminDoseMessage.parse(message)
+
+        // First of all: safe mode and the switch. Refused here, before any fact is gathered (no Core Data
+        // fetch, no Keychain read, no validator).
+        let switchOn = (UserDefaults.standard.object(forKey: BaysylAddOns.garminTestBolusKey) as? Bool) ?? false
+        let safeMode = BaysylLaunchGuard.shared.isSafeMode
+        if let refusal = GarminDoseRules.switchRefusal(switchOn: switchOn, safeMode: safeMode) {
+            debug(.watchManager, "Garmin dose: message REFUSED (\(refusal.rawValue))")
+            if parsed == .hello {
+                sendDoseHelloAnswer(nonce: nil, refusal: refusal, to: app)
+            } else {
+                sendDoseReply(type: GarminDose.Wire.result, ok: false, why: refusal.why, to: app)
+            }
+            return
+        }
+
+        // Computed, not assumed, although the caller has already matched the id.
+        let fromDoseApp = appUUID == GarminDose.appUUID
+        var deviceRegistered = false
+        if let device = app.device, let deviceID = device.uuid {
+            deviceRegistered = devices.contains(where: { $0.uuid == deviceID })
+        }
+
+        switch parsed {
+        case .hello:
+            debug(.watchManager, "Garmin dose: hello received")
+            Task { [weak self] in
+                guard let self else { return }
+                let facts = await self.gatherDoseFacts(fromDoseApp: fromDoseApp, deviceRegistered: deviceRegistered)
+                let answer = GarminDoseGate.shared.hello(facts)
+                if let refusal = answer.refusal {
+                    debug(.watchManager, "Garmin dose: hello answered not ready (\(refusal.rawValue))")
+                } else {
+                    debug(.watchManager, "Garmin dose: hello answered ready, nonce issued")
+                }
+                self.sendDoseHelloAnswer(nonce: answer.nonce, refusal: answer.refusal, to: app)
+            }
+
+        case let .dose(nonce, proof):
+            debug(.watchManager, "Garmin dose: request received")
+            Task { [weak self] in
+                guard let self else { return }
+                let facts = await self.gatherDoseFacts(fromDoseApp: fromDoseApp, deviceRegistered: deviceRegistered)
+                let decision = GarminDoseGate.shared.resolve(
+                    facts,
+                    nonce: nonce,
+                    proof: proof,
+                    code: GarminDoseCodeStore.load()
+                )
+                switch decision {
+                case .refuse(.nonceUsed):
+                    // A repeat of a message already decided (a duplicate delivery, or a replay). NO answer:
+                    // an answer here could overwrite, on the watch, the result of the request that was accepted.
+                    debug(.watchManager, "Garmin dose: request IGNORED (nonceUsed), no answer sent")
+                case let .refuse(reason):
+                    debug(.watchManager, "Garmin dose: request REFUSED (\(reason.rawValue))")
+                    self.sendDoseReply(type: GarminDose.Wire.result, ok: false, why: reason.why, to: app)
+                case .accept:
+                    debug(.watchManager, "Garmin dose: request ACCEPTED, asking APS manager for \(GarminDose.amount) U")
+                    // The Note goes into the fork's Note outbox first, so there is a record even if the app
+                    // stops during delivery. It says "requested": delivery is reported by the pump history.
+                    BaysylNoteOutbox.shared.enqueue(GarminDose.acceptedNote)
+                    // "result ok" means REQUESTED, not delivered. The watch waits for the final below.
+                    self.sendDoseReply(type: GarminDose.Wire.result, ok: true, why: GarminDose.requestedText, to: app)
+                    // The same call the Apple Watch bolus request makes. The amount is the constant.
+                    await self.apsManager
+                        .enactBolus(amount: Double(GarminDose.amount), isSMB: false) { [weak self] success, text in
+                            debug(.watchManager, "Garmin dose: APS manager reported \(success ? "success" : "FAILURE"): \(text)")
+                            let why: String = success ? GarminDose.deliveredText : GarminDose.failedText(text)
+                            self?.sendDoseReply(type: GarminDose.Wire.final, ok: success, why: why, to: app)
+                        }
+                }
+            }
+
+        case let .invalid(reason):
+            debug(.watchManager, "Garmin dose: message REFUSED (\(reason.rawValue))")
+            sendDoseReply(type: GarminDose.Wire.result, ok: false, why: reason.why, to: app)
+        }
+    }
+
+    /// Reads the facts the decision needs. No side effects. Only ever called with the switch on and safe mode
+    /// off. The ledger, the clocks and the wrong-code count are filled by the gate under its lock; the values
+    /// given for them here are placeholders it overwrites.
+    private func gatherDoseFacts(fromDoseApp: Bool, deviceRegistered: Bool) async -> GarminDoseFacts {
+        let now = Date()
+        let reading = await latestSensorGlucoseForDose()
+
+        let pump = apsManager.pumpManager
+        let pumpStatus = pump?.status.pumpStatus
+        var roundedAmount: Decimal?
+        if let pump {
+            // What the pump would really deliver for 0.1 U, in whole thousandths so the comparison is exact.
+            let rounded: Double = pump.roundToSupportedBolusVolume(units: Double(GarminDose.amount))
+            if rounded.isFinite, rounded >= 0, rounded < 1000 {
+                roundedAmount = Decimal(Int((rounded * 1000).rounded())) / Decimal(1000)
+            }
+        }
+
+        // Insulin on board: the figure the app shows, and the one in the loop's own IOB file with its time.
+        // The larger of the two is checked against max IOB; the file's time says how old the figure is.
+        let fileEntry: IOBEntry? = iobService.iobProjection.first
+        var iob: Decimal? = iobService.currentIOB
+        if let shown = iob, let fromFile = fileEntry?.iob {
+            iob = max(shown, fromFile)
+        }
+
+        // The app's own validator for boluses from outside the bolus screen (the one Shortcuts and remote
+        // control use). Resolved here, not injected, so nothing of it exists while the switch is off.
+        // Not found, or a throw, leaves nil (refused).
+        var validatorAllowed: Bool?
+        if let validator = TrioApp.resolver.resolve(BolusSafetyValidator.self) {
+            do {
+                let verdict: BolusSafetyResult = try await validator.validate(bolusAmount: GarminDose.amount)
+                validatorAllowed = verdict == .allowed
+                if verdict != .allowed {
+                    debug(.watchManager, "Garmin dose: safety validator said \(verdict)")
+                }
+            } catch {
+                debug(.watchManager, "Garmin dose: safety validator could not run: \(error)")
+            }
+        } else {
+            debug(.watchManager, "Garmin dose: safety validator not found")
+        }
+
+        return GarminDoseFacts(
+            now: now,
+            switchOn: (UserDefaults.standard.object(forKey: BaysylAddOns.garminTestBolusKey) as? Bool) ?? false,
+            safeMode: BaysylLaunchGuard.shared.isSafeMode,
+            codeSet: GarminDoseCodeStore.isSet,
+            wrongProofs: 0,
+            fromDoseApp: fromDoseApp,
+            deviceRegistered: deviceRegistered,
+            uptime: 0,
+            boot: 0,
+            acceptedAt: [],
+            lastLoopAt: apsManager.lastLoopDate,
+            glucose: reading?.value,
+            glucoseAt: reading?.date,
+            glucosePerMinute: reading?.perMinute,
+            iob: iob,
+            iobAt: fileEntry?.time,
+            validatorAllowed: validatorAllowed,
+            maxIOB: settingsManager.preferences.maxIOB,
+            maxBolus: settingsManager.pumpSettings.maxBolus,
+            pumpPresent: pump != nil,
+            pumpSuspended: pumpStatus?.suspended ?? false,
+            bolusInProgress: pumpStatus?.bolusing ?? false,
+            roundedAmount: roundedAmount
+        )
+    }
+
+    /// The newest glucose reading, if it came from the sensor, and the change per minute since the sensor
+    /// reading before it (nil when there is none, or it was typed in, or the two are too far apart). A newest
+    /// reading that was typed in by hand gives nil (the request is then refused: "No glucose reading").
+    private func latestSensorGlucoseForDose() async -> (value: Int, date: Date, perMinute: Double?)? {
+        guard let ids = try? await fetchGlucose(limit: 2), let newest = ids.first else { return nil }
+        let earlier: NSManagedObjectID? = ids.count > 1 ? ids[1] : nil
+        let context = CoreDataStack.shared.newTaskContext()
+        context.name = "latestSensorGlucoseForDose"
+        return await context.perform { () -> (value: Int, date: Date, perMinute: Double?)? in
+            guard let object = context.object(with: newest) as? GlucoseStored,
+                  !object.isManual,
+                  let date = object.date
+            else { return nil }
+            let value = Int(object.glucose)
+            var perMinute: Double?
+            if let earlier,
+               let before = context.object(with: earlier) as? GlucoseStored,
+               !before.isManual,
+               let beforeDate = before.date
+            {
+                perMinute = GarminDoseRules.ratePerMinute(
+                    latest: value,
+                    latestAt: date,
+                    previous: Int(before.glucose),
+                    previousAt: beforeDate
+                )
+            }
+            return (value: value, date: date, perMinute: perMinute)
+        }
+    }
+
+    /// The answer to a hello: a nonce and "Ready", or no nonce and the reason.
+    private func sendDoseHelloAnswer(nonce: String?, refusal: GarminDoseRefusal?, to app: IQApp) {
+        let issued: String = nonce ?? ""
+        let ready: Bool = refusal == nil && !issued.isEmpty
+        let why: String = refusal?.why ?? (ready ? "Ready" : GarminDoseRefusal.internalError.why)
+        let reply: [String: Any] = [
+            GarminDose.Wire.type: GarminDose.Wire.nonce,
+            GarminDose.Wire.nonce: ready ? issued : "",
+            GarminDose.Wire.ok: ready,
+            GarminDose.Wire.why: why
+        ]
+        sendDoseMessage(reply, to: app)
+    }
+
+    /// A "result" (the request was refused, or accepted and REQUESTED) or a "final" (the pump's answer).
+    private func sendDoseReply(type: String, ok: Bool, why: String, to app: IQApp) {
+        let reply: [String: Any] = [
+            GarminDose.Wire.type: type,
+            GarminDose.Wire.ok: ok,
+            GarminDose.Wire.why: why
+        ]
+        sendDoseMessage(reply, to: app)
+    }
+
+    /// Sends one answer to the dose app, on the main thread like the stock faces' sends. No retry: the watch
+    /// app has its own timeout and says so.
+    private func sendDoseMessage(_ message: [String: Any], to app: IQApp) {
+        let kind = (message[GarminDose.Wire.type] as? String) ?? "?"
+        DispatchQueue.main.async { [weak self] in
+            self?.connectIQ?.sendMessage(
+                message,
+                to: app,
+                progress: { _, _ in },
+                completion: { result in
+                    switch result {
+                    case .success:
+                        debug(.watchManager, "Garmin dose: answer '\(kind)' sent")
+                    default:
+                        debug(.watchManager, "Garmin dose: answer '\(kind)' FAILED to send")
+                    }
+                }
+            )
+        }
     }
 }
 

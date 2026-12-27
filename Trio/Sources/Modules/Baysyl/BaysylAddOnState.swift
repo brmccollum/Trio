@@ -120,6 +120,13 @@ struct BaysylAddOnState: Codable, Equatable {
     /// sets it changes the schedule itself, which re-sends the profile).
     var settingsSuggestionApplied: String? = nil
     var settingsSuggestionAppliedAt: Date? = nil
+    /// "Garmin test bolus (0.1 U)" (OFF by default; off in safe mode). The effective state, like the others.
+    /// Optional so a snapshot written before the switch existed still decodes; `current(defaults:safeMode:)`
+    /// always fills it. Part of the settings fingerprint: turning the switch on or off re-sends the profile.
+    var garminTestBolus: Bool? = nil
+    /// Whether a 4-digit code for the Garmin test bolus is stored on the phone. Only yes or no: the code itself
+    /// is in the Keychain and is never reported. Filled by `withGarminDose`. Part of the settings fingerprint.
+    var garminTestBolusCodeSet: Bool? = nil
 
     /// This state as it enters the settings fingerprint: without the parts that change on every sync, so a
     /// sync does not re-send the profile, while a change of result (ok, no permission requested, ...) does.
@@ -151,6 +158,13 @@ struct BaysylAddOnState: Codable, Equatable {
         copy.settingsSuggestionIds = defaults.stringArray(forKey: BaysylBriefStore.suggestionIDsKey)
         copy.settingsSuggestionApplied = defaults.string(forKey: BaysylSettingsLedger.lastAppliedIDKey)
         copy.settingsSuggestionAppliedAt = defaults.object(forKey: BaysylSettingsLedger.lastAppliedAtKey) as? Date
+        return copy
+    }
+
+    /// Fills whether a code for the Garmin test bolus is set. Pure: the caller reads the Keychain.
+    func withGarminDose(codeSet: Bool) -> BaysylAddOnState {
+        var copy = self
+        copy.garminTestBolusCodeSet = codeSet
         return copy
     }
 
@@ -236,7 +250,8 @@ struct BaysylAddOnState: Codable, Equatable {
         BaysylAddOns.sensorMarkersKey: true,
         BaysylAddOns.sensorLifeKey: true,
         BaysylAddOns.sleepMarkersKey: true,
-        BaysylAddOns.settingsSuggestionsKey: true
+        BaysylAddOns.settingsSuggestionsKey: true,
+        BaysylAddOns.garminTestBolusKey: false
     ]
 
     /// Reported as "is there a value", not as a switch.
@@ -285,7 +300,8 @@ struct BaysylAddOnState: Codable, Equatable {
             heartZonesSource: zones.source.rawValue,
             sensorLife: addOn(BaysylAddOns.sensorLifeKey),
             sleepMarkers: health && stored(BaysylAddOns.sleepMarkersKey),
-            settingsSuggestions: addOn(BaysylAddOns.settingsSuggestionsKey)
+            settingsSuggestions: addOn(BaysylAddOns.settingsSuggestionsKey),
+            garminTestBolus: addOn(BaysylAddOns.garminTestBolusKey)
         )
     }
 
@@ -296,6 +312,7 @@ struct BaysylAddOnState: Codable, Equatable {
             .withCoffeeState(defaults: .standard)
             .withSensorLife(defaults: .standard)
             .withSettingsState(defaults: .standard)
+            .withGarminDose(codeSet: GarminDoseCodeStore.isSet)
             .withDeviceState(
                 lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
                 reduceMotion: UIAccessibility.isReduceMotionEnabled
@@ -329,6 +346,10 @@ struct BaysylAddOnState: Codable, Equatable {
         if let coffeeButton { parts.append("coffee \(word(coffeeButton))") }
         if let sensorMarkers { parts.append("sensor markers \(word(sensorMarkers))") }
         if let workoutMarkers { parts.append("workout markers \(word(workoutMarkers))") }
+        // Named only while it is on, so the line reads as before for everyone who never turns it on.
+        if garminTestBolus == true {
+            parts.append("GARMIN TEST BOLUS ON (code \(garminTestBolusCodeSet == true ? "set" : "not set"))")
+        }
         let line: String = parts.joined(separator: ", ")
         guard let health else { return line }
         return line + "; health sync: \(health.line)"

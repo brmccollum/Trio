@@ -38,7 +38,7 @@ import Testing
             speakLoopStopped: false, respectSilentMode: true, offworldTheme: false, coffeeButton: true,
             quietNotice: false, workoutMarkers: true, sensorMarkers: true, maxHeartRate: 180, maxHeartRateSource: "auto",
             heartZones: [108, 126, 144, 162], heartZonesSource: "percent", sensorLife: true, sleepMarkers: false,
-            settingsSuggestions: true
+            settingsSuggestions: true, garminTestBolus: false
         ))
     }
 
@@ -53,6 +53,7 @@ import Testing
         #expect(state.coffeeButton == false)
         #expect(state.workoutMarkers == false)
         #expect(state.sleepMarkers == false)
+        #expect(state.garminTestBolus == false)
         // Not add-ons: reported as stored.
         #expect(state.briefFolderChosen && state.respectSilentMode && state.offworldTheme)
     }
@@ -181,7 +182,8 @@ import Testing
         let switches: Set<String> = [
             "safeMode", "widgetFeed", "watchExtras", "healthShare", "healthDays", "brief", "briefFolderChosen",
             "spokenAlerts", "speakLows", "speakLoopStopped", "respectSilentMode", "offworldTheme", "coffeeButton",
-            "quietNotice", "workoutMarkers", "sensorMarkers", "sensorLife", "sleepMarkers", "settingsSuggestions"
+            "quietNotice", "workoutMarkers", "sensorMarkers", "sensorLife", "sleepMarkers", "settingsSuggestions",
+            "garminTestBolus"
         ]
         // Not switches: the maximum heart rate in use and where it came from.
         let numbers: Set<String> = ["maxHeartRate", "maxHeartRateSource", "heartZones", "heartZonesSource"]

@@ -574,6 +574,11 @@ enum BaysylAddOns {
     /// user's own Save press is what stores a schedule.
     static let settingsSuggestionsKey = "bryan.addons.settingsSuggestions"
 
+    /// "Garmin test bolus (0.1 U)": lets the side-loaded "Baysyl dose" Garmin watch app REQUEST one bolus of
+    /// exactly 0.1 U, which Trio delivers with its own bolus code (see GarminDoseRequest.swift). OFF by default,
+    /// off in safe mode. The only add-on that reaches dosing.
+    static let garminTestBolusKey = "bryan.addons.garminTestBolus"
+
     /// The stored switch (a missing value means `defaultOn`), and never on while in safe mode.
     static func isOn(key: String, defaults: UserDefaults, safeMode: Bool, defaultOn: Bool = true) -> Bool {
         guard !safeMode else { return false }
@@ -639,6 +644,11 @@ enum BaysylAddOns {
     /// default, off in safe mode.
     static var settingsSuggestions: Bool {
         isOn(key: settingsSuggestionsKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode)
+    }
+
+    /// Off unless the user turned it on, and never on in safe mode.
+    static var garminTestBolus: Bool {
+        isOn(key: garminTestBolusKey, defaults: .standard, safeMode: BaysylLaunchGuard.shared.isSafeMode, defaultOn: false)
     }
 
     /// Home-screen and lock-screen widget snapshot publishing.
